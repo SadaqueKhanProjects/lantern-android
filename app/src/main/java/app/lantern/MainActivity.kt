@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 /** Consent always starts from a visible user gesture. Never save a projection token. */
 class MainActivity : ComponentActivity() {
     private var microphone = false
+    private var pendingSpeed = 100
 
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK && it.data != null) start(false, it.data)
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         microphone = savedInstanceState?.getBoolean("mic") ?: false
+        pendingSpeed = savedInstanceState?.getInt(CaptionService.PLAYER_SPEED, 100) ?: 100
         val dark = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
         // Keep the task switcher from saving the most recent caption.
@@ -64,12 +66,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("mic", microphone)
+        outState.putInt(CaptionService.PLAYER_SPEED, pendingSpeed)
         super.onSaveInstanceState(outState)
     }
 
-    private fun requestAudio(mic: Boolean) {
+    private fun requestAudio(mic: Boolean, speed: Int) {
         if (Live.ui.value.active) return
         microphone = mic
+        // A fold can recreate this activity while Android is requesting consent.
+        pendingSpeed = if (mic) 100 else speed
         permissions.launch(if (Build.VERSION.SDK_INT >= 33)
             arrayOf(RECORD_AUDIO, POST_NOTIFICATIONS) else arrayOf(RECORD_AUDIO))
     }
@@ -78,7 +83,10 @@ class MainActivity : ComponentActivity() {
         if (Live.ui.value.active) return
         val request = Intent(this, CaptionService::class.java).apply {
             action = if (mic) CaptionService.MIC else CaptionService.PLAYBACK
-            if (!mic) putExtra("grant", token)
+            if (!mic) {
+                putExtra("grant", token)
+                putExtra(CaptionService.PLAYER_SPEED, pendingSpeed)
+            }
         }
         try {
             startForegroundService(request)

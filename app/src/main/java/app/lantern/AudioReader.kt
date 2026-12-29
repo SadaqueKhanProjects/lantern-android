@@ -28,7 +28,8 @@ internal class AudioReader(
     private val projection: MediaProjection?,
     private val onStatus: (String) -> Unit,
     private val onLine: (Caption) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val playbackSpeed: Int
 ) : Closeable {
     private class Frame(val index: Long, val samples: FloatArray)
     private val queue = ArrayBlockingQueue<Frame>(60) // 4.8 seconds at 80 ms/frame
@@ -39,7 +40,7 @@ internal class AudioReader(
         inference.execute {
             if (stopped) return@execute
             try {
-                Speech(app.assets).use { speech ->
+                Speech(app.assets, playbackSpeed).use { speech ->
                     Study(app).use { study -> decode(speech, study) }
                 }
             } catch (_: Exception) {

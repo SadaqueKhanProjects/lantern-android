@@ -21,6 +21,25 @@ Lantern 0.1.0 engine, Galaxy Z Fold (ARM64, Android 17), compared with Lantern f
 - Processing 839.35 seconds of audio took 289 seconds in total including the study step. Per-clip median was 1.19 seconds, 95th percentile 3.30 seconds. In 191/192 cases processing took less than the clip duration. This feeds prerecorded buffers directly to the engine. Live captions additionally wait for a phrase boundary. Sustained heat, other apps and speech without pauses can increase delay.
 - Desktop and Android have different engines. This comparison only scores source recognition. It cannot establish translation parity or accuracy on a particular series, accent, music bed or stream.
 
+### Playback speed on the Fold
+
+Development build compared with `62a0614` on one SM-F976B running Android 17. Each row reuses the same 60 synthetic lines, 20 per language, from one video. A pitch-preserving filter changed playback speed before extracting the clips. This gave 360 paired comparisons with identical audio within each pair. These are tuning examples. The numbers show previous → adjusted scores. Fewer edits and more passing lines are better.
+
+| Player | English edits / 121 | Korean edits / 203 | Mandarin edits / 154 | Right language / 60 | Concepts / 60 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.75× | 3 → 3 | 7 → 6 | 1 → 1 | 60 → 60 | 54 → 54 |
+| 1× | 2 → 2 | 6 → 6 | 2 → 2 | 60 → 60 | 54 → 54 |
+| 1.25× | 1 → 1 | 7 → 7 | 2 → 2 | 60 → 60 | 53 → 53 |
+| 1.5× | 1 → 1 | 19 → 10 | 1 → 1 | 60 → 60 | 51 → 53 |
+| 1.75× | 5 → 5 | 14 → 14 | 1 → 1 | 60 → 60 | 48 → 48 |
+| 2× | 4 → 4 | 66 → 17 | 4 → 4 | 58 → 60 | 46 → 49 |
+
+English uses word edits and Korean and Mandarin use character edits. A concept pass requires the correct language and every predefined concept in the relevant translations. The same translations from clean reference text passed 58/60. This offscreen engine test excludes player capture, rendering and sustained device load.
+
+At 0.75× the number of split lines fell from four to one. At 1.5× two lines gained all required concepts with no losses. At 2× five gained and two lost them. Fast speech can still produce errors. The intermediate rates change short-reply language carryover, which isolated lines cannot test.
+
+On a separate Android 14 ARM64 emulator, each of six short synthetic replies followed a Korean lead-in and a Mandarin lead-in. The correct language was identified in 11 → 12 of 12 replies at 1.25× and 10 → 12 at 1.75×. The same emulator ran the setup and caption control tests with inert audio callbacks.
+
 ## Repeat the procedure
 
 1. Create matched, consented test clips. Put raw mono signed 16-bit little-endian PCM at 16 kHz in generated/eval/bench/ID.pcm. Write generated/eval/bench.tsv with tab-separated ID, source language (en, zh or ko) and single-line reference, no header. Use one safe file stem per ID.
@@ -36,6 +55,12 @@ adb -s "$SERIAL" shell am instrument -w -r -e benchmark true \
 ```
 
 The [separate player](tests/player/README.md) checks the Android capture path with both capture policies. Test devices and the CI build are distinct. CI compiles device tests and runs JVM tests. Device testing is local.
+
+### Comparing playback speeds
+
+Use the same source material, reference text and concept patterns at each rate. Prepare the audio at the actual player rate first (for example, use FFmpeg `atempo=1.5` before converting to 16 kHz mono PCM). Prefix the clip IDs for each rate, such as `sp150-`. Run the benchmark above twice with `-e group sp150-`, first at the default setting and then with `-e playbackSpeed 150`. The argument selects Lantern’s compensation in percent. It does not change the test audio. Supported values are 75, 100, 125, 150, 175 and 200.
+
+Compare paired word or character errors per language and check which lines gained or lost required concepts. Keep unrelated languages separate. Each clip resets language and dialogue context, so this benchmark cannot measure language hints across replies, sustained queue pressure or time to a visible caption.
 
 ### Optional translation checks
 

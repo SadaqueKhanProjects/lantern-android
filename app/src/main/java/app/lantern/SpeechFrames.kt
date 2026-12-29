@@ -3,18 +3,22 @@ package app.lantern
 import kotlin.math.abs
 
 /** Variable-size PCM in, bounded speech phrases out. One owner on the decoding thread. */
-internal class SpeechFrames(private val probability: (FloatArray) -> Float) {
+internal class SpeechFrames(
+    private val slow: Boolean = false,
+    private val probability: (FloatArray) -> Float
+) {
     companion object {
         const val RATE = 16_000
         const val FRAME = 512 // 32 ms at 16 kHz, required by the packaged Silero model.
         private const val LIMIT = 136
+        const val MAX_SAMPLES = LIMIT * FRAME
         private const val FIRST_CUT = 94
         private const val LEAD_IN = 6
     }
 
     private val pending = FloatArray(FRAME)
     private var used = 0
-    private val audio = FloatArray(LIMIT * FRAME)
+    private val audio = FloatArray(MAX_SAMPLES)
     private val voiced = BooleanArray(LIMIT)
     private val power = FloatArray(LIMIT)
     private var count = 0
@@ -81,7 +85,7 @@ internal class SpeechFrames(private val probability: (FloatArray) -> Float) {
                 idle = minOf(idle + 1, FIRST_CUT)
                 if (count > LEAD_IN) discard(1)
             }
-            quiet >= (if (count < 44) 10 else 7) -> cut(count - 3, emit)
+            quiet >= pauseFrames() -> cut(count - 3, emit)
             count >= LIMIT -> {
                 // A breath is preferable to a fixed cut through a word.
                 val split = (FIRST_CUT until LIMIT).minBy { power[it - 1] + power[it] }
@@ -89,6 +93,14 @@ internal class SpeechFrames(private val probability: (FloatArray) -> Float) {
             }
             count >= FIRST_CUT + 2 && quiet == 3 && deepPause() -> cut(count - 1, emit)
         }
+    }
+
+    // At 0.75× a hesitation lasts about a third longer. Keep the hard limit
+    // on decoder input and the normal playback thresholds unchanged.
+    private fun pauseFrames(): Int = when {
+        slow -> if (count < 59) 13 else 10
+        count < 44 -> 10
+        else -> 7
     }
 
     private fun deepPause(): Boolean {

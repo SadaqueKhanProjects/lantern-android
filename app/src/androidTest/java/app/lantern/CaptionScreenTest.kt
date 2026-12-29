@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,25 +29,30 @@ class CaptionScreenTest {
         ))
     )
 
+    @Composable
+    private fun TestPane(size: Pair<Int, Int>, content: @Composable () -> Unit) {
+        // Fit the entire test pane inside the real display even on a narrow emulator.
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val (w, h) = size
+            val scale = minOf(maxWidth / w.dp, maxHeight / h.dp)
+            val density = Density(LocalDensity.current.density * scale, 1f)
+            CompositionLocalProvider(LocalDensity provides density) {
+                Box(Modifier.size(w.dp, h.dp)) { content() }
+            }
+        }
+    }
+
     @Test fun tapWordAndReviewWithoutStartingAudio() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val size = mutableStateOf(360 to 320)
             scenario.onActivity { host ->
                 host.setContent {
                     var ui by remember { mutableStateOf(UiState(active = true, lines = lines)) }
-                    // Fit the entire test pane inside the real display even on a narrow emulator.
-                    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        val (w, h) = size.value
-                        val scale = minOf(maxWidth / w.dp, maxHeight / h.dp)
-                        val density = Density(LocalDensity.current.density * scale, 1f)
-                        CompositionLocalProvider(LocalDensity provides density) {
-                            Box(Modifier.size(w.dp, h.dp)) {
-                                LanternScreen(
-                                    state = ui, onStart = {}, onStop = { ui = UiState() },
-                                    onFloat = { ui = ui.copy(floating = !ui.floating) }, onContinue = {}
-                                )
-                            }
-                        }
+                    TestPane(size.value) {
+                        LanternScreen(
+                            state = ui, onStart = { _, _ -> }, onStop = { ui = UiState() },
+                            onFloat = { ui = ui.copy(floating = !ui.floating) }, onContinue = {}
+                        )
                     }
                 }
             }
@@ -64,6 +70,51 @@ class CaptionScreenTest {
             scenario.onActivity { size.value = 600 to 175 }
             click("Stop listening")
             node("Start listening")
+        }
+    }
+
+    @Test fun playerSpeedSurvivesResizeAndAppliesOnlyToOneDeviceAudioSession() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val starts = mutableListOf<Pair<Boolean, Int>>()
+            val size = mutableStateOf(360 to 420)
+            scenario.onActivity { host ->
+                host.setContent {
+                    var ui by remember { mutableStateOf(UiState()) }
+                    TestPane(size.value) {
+                        LanternScreen(
+                            state = ui,
+                            onStart = { mic, speed ->
+                                starts.add(mic to speed)
+                                ui = UiState(active = true, mic = mic)
+                            },
+                            onStop = { ui = UiState() }, onFloat = {}, onContinue = {}
+                        )
+                    }
+                }
+            }
+            val standard = "Player speed ${PlaybackSpeed.label(100)}"
+            val faster = PlaybackSpeed.rates.first { it > 100 }
+            val label = PlaybackSpeed.label(faster)
+            click(standard)
+            click(label)
+            node("Player speed $label")
+            scenario.onActivity { size.value = 680 to 175 }
+            // Both layouts use the same labels. Wait for the old accessibility nodes to go away.
+            runner.uiAutomation.waitForIdle(250, 5000)
+            node("Player speed $label")
+            click("Start listening")
+            click("Stop listening")
+            node(standard)
+            scenario.onActivity { size.value = 360 to 420 }
+            node("What are you listening to?")
+            click(standard)
+            click(label)
+            node("Player speed $label")
+            click("Microphone")
+            node("Uses the microphone")
+            click("Start listening")
+            node("Stop listening")
+            scenario.onActivity { assertEquals(listOf(false to faster, true to 100), starts) }
         }
     }
 

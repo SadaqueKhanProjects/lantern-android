@@ -69,6 +69,19 @@ class SpeechFramesTest {
         assertEquals(101 * size, calls.single().first.size)
     }
 
+    @Test fun slowPlaybackKeepsAnExtendedHesitationWithinThePhrase() {
+        val sentence = audio(14) + audio(11, 0f) + audio(14) + audio(14, 0f)
+        frames.accept(sentence, emit)
+        assertEquals(2, calls.size)
+        calls.clear()
+        val slow = SpeechFrames(slow = true) { if (it.first() > 0f) 1f else 0f }
+        slow.accept(sentence, emit)
+        assertEquals(28 * size, calls.single().first.count { it != 0f })
+        slow.accept(audio(136), emit)
+        slow.finish(emit)
+        assertTrue(calls.all { it.first.size <= SpeechFrames.MAX_SAMPLES })
+    }
+
     @Test fun backgroundSoundDoesNotTriggerEarlyCut() {
         frames.accept(audio(100) + audio(3, -0.6f), emit)
         assertTrue(calls.isEmpty())
