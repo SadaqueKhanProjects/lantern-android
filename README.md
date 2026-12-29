@@ -59,9 +59,9 @@ All runtime code lives in `app/src/main/java/app/lantern`.
 | --- | --- |
 | MainActivity, CaptionService, CheckIn | Consent, one foreground session, Stop, projection revocation, notifications, hourly timeout |
 | AudioReader, AudioBacklog, SpeechFrames | 16 kHz capture, 4.8-second queue, silence detection and phrase cuts. On overflow retain the newest 800 ms, discard stale results and reset both recognition and dialogue context |
-| SpeechPace, SpeechTempo | Estimate cadence per phrase, adjust pauses and short-reply hints, and expand fast speech for Whisper within the decoder limit |
+| SpeechPace, SpeechTempo | Estimate cadence per phrase, adjust pauses and short-reply hints, and prepare Whisper input with a quiet lead for short phrases or expansion for fast speech |
 | Speech | Whisper Small detects language per phrase and transcribes Korean. X-ASR decodes English and Mandarin with a fallback to the first pass |
-| Study, Dialogue | Mandarin retains source words and gains English. English uses whole-phrase rules or translation. Korean uses English as a bridge |
+| Study, Dialogue, KoreanDialogue | Mandarin retains source words and gains English. English and Korean use whole-phrase rules or offline translation. The Korean model route uses English as a bridge |
 | Lexicon | Weighted segmentation, word sense hints, tone marks and fallback readings |
 | Captions, LanternScreen, CaptionPanel, FloatingPanel | Immutable in-memory state and the two adaptive views |
 

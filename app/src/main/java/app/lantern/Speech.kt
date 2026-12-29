@@ -92,7 +92,7 @@ class Speech(private val assets: AssetManager) : Closeable {
         audio: FloatArray, adjacent: Boolean, pace: SpeechPace, emit: (String, String?, String) -> Unit
     ) {
         // Keep X-ASR on the original samples. Expanding its input cost English words.
-        val normalized = SpeechTempo.expand(audio, pace.whisperFactor)
+        val normalized = SpeechTempo.forWhisper(audio, pace)
         val multi = whisper.value
         val stream = multi.createStream()
         val result = try {

@@ -9,6 +9,18 @@ internal object SpeechTempo {
     private const val HOP = 320 // At least 10 ms of overlap.
     private const val SEARCH = 96 // Allow 6 ms of alignment error either side.
 
+    // Pad only the phrase lengths that benefited in paired replays. Very short
+    // replies and longer lines both lost words with the same extra silence.
+    private const val LEAD = 4 * SpeechFrames.FRAME // 128 ms
+    private const val MIN_PHRASE = SpeechFrames.RATE * 3 / 2 // 1.5 s
+    private const val SHORT_LIMIT = SpeechFrames.RATE * 5 / 2 // 2.5 s including the lead
+
+    fun forWhisper(input: FloatArray, pace: SpeechPace): FloatArray {
+        if (pace.whisperFactor > 1f) return expand(input, pace.whisperFactor)
+        if (input.size !in MIN_PHRASE..(SHORT_LIMIT - LEAD)) return input
+        return input.copyInto(FloatArray(input.size + LEAD), destinationOffset = LEAD)
+    }
+
     fun expand(input: FloatArray, factor: Float): FloatArray {
         if (factor !in 1f..2f || factor == 1f || input.size <= WINDOW) return input
         // Limit the amount of stretching on long utterances. Never trim the phrase.

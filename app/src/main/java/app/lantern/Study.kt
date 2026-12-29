@@ -27,14 +27,15 @@ class Study(context: Context) : Closeable {
     fun render(source: String, english: String?, language: String): Caption {
         val original = source.trim()
         val han = if (language == "zh") simplified.transliterate(original) else null
-        val offer = if (language == "ko" && english.isNullOrBlank()) KoreanOffers.lookup(original) else null
+        val phrase = if (language == "ko" && english.isNullOrBlank()) KoreanDialogue.lookup(original) else null
         val en = when (language) {
             "zh" -> translate(checkNotNull(han), "zh-Hans", "en")
-            "ko" -> offer?.english ?: english?.trim()?.takeIf { it.isNotEmpty() } ?: translate(original, "ko", "en")
+            "ko" -> phrase?.english ?: english?.trim()?.takeIf { it.isNotEmpty() }
+                ?: translate(KoreanDialogue.forTranslation(original), "ko", "en")
             "en" -> original
             else -> error("Unsupported caption language")
         }
-        val direct = han ?: offer?.chinese
+        val direct = han ?: phrase?.chinese
         val chinese = if (direct != null) {
             reset()
             direct

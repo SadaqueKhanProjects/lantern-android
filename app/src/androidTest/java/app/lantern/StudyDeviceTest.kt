@@ -22,6 +22,17 @@ class StudyDeviceTest {
         }
     }
 
+    @Test fun koreanDialogueUsesTheStudyDictionaryAndRespectsSuppliedEnglish() {
+        Study(context).use { study ->
+            val source = "우리 형은 대전에 살아요."
+            val caption = study.render(source, null, "ko")
+            verify(caption)
+            assertEquals("我哥哥住在大田。", caption.chinese)
+            val supplied = "My brother lives in Daejeon."
+            assertEquals(supplied, study.render(source, supplied, "ko").english)
+        }
+    }
+
     @Test fun allModelDirectionsRunWithLocalAssets() {
         Study(context).use { study ->
             val english = study.render("The train arrives at the station tomorrow.", null, "en")

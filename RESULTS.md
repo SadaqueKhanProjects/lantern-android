@@ -21,6 +21,34 @@ Lantern 0.1.0 engine, Galaxy Z Fold (ARM64, Android 17), compared with Lantern f
 - Processing 839.35 seconds of audio took 289 seconds in total including the study step. Per-clip median was 1.19 seconds, 95th percentile 3.30 seconds. In 191/192 cases processing took less than the clip duration. This feeds prerecorded buffers directly to the engine. Live captions additionally wait for a phrase boundary. Sustained heat, other apps and speech without pauses can increase delay.
 - Desktop and Android have different engines. This comparison only scores source recognition. It cannot establish translation parity or accuracy on a particular series, accent, music bed or stream.
 
+### Short phrases and Korean dialogue on the Fold
+
+On the Android 17 Galaxy Z Fold, we compared the previous automatic build (`888193f`) with the revised decoder using identical audio. The original synthetic video has 60 lines. Two additional videos use seven synthetic voices and 30 different lines in total. Each speed repeats the same material. The scoring rules for the new videos were fixed before the first comparison. We adjusted the duration limits during testing, so these are development results.
+
+A line passes when the language is correct and the translations contain every required idea. Missing lines fail. These checks cannot establish fluency, tone accuracy or performance on a movie.
+
+| Playback | Original video / 60 | Two additional videos / 30 | Combined / 90 |
+| --- | ---: | ---: | ---: |
+| 0.75× | 54 → 57 | 24 → 26 | 78 → 83 |
+| 1× | 54 → 58 | 26 → 27 | 80 → 85 |
+| 1.25× | 54 → 58 | 26 → 26 | 80 → 84 |
+
+Across the three speeds, **238 → 252 of 270** replays passed. Fourteen gained a pass and none lost one. With clean text instead of speech the same checks went from 258 to 264 of 270. Both builds identified the correct language and produced study fields in 270/270 replays. Three lines split across two captions in each build.
+
+| Source | Recognition edits, fewer is better | Meaning checks / 90 |
+| --- | ---: | ---: |
+| English | 17 → 17 / 555 words | 85 → 85 |
+| Korean | 22 → 14 / 924 characters | 63 → 77 |
+| Mandarin | 8 → 8 / 735 characters | 90 → 90 |
+
+The original video also improved at 1.5× (53 → 55 of 60), 1.75× (48 → 49 of 60) and 2× (49 → 50 of 60). Across these 180 replays no line lost a pass. Recognition edit counts were unchanged at each of these speeds.
+
+Whisper gets 128 ms of leading silence for slow or ordinary phrases of at least 1.5 s, capped at 2.5 s including the lead. The decoder supplies the silence without waiting for more playback. Padding very short replies and longer phrases in earlier trials lost previously correct lines. Limiting the range recovered them, at the cost of one potential gain on the additional videos at 1.25×. Fast phrases retain their existing expansion. X-ASR still gets the original audio.
+
+Korean changes include punctuation for specific question and negative request endings, and bilingual rules for complete shopping requests, offers to pay and simple residence statements. The rules can still misread context. For example, asking for just a little off an unspecified item can mean trimming it.
+
+We ran 474 offscreen inputs including 24 extra Korean cases. After adjusting the duration range and punctuation, we compared Whisper input samples for all 474. We reran all Korean clips and every other clip whose samples changed, 221 in total. The tables retain the other paired results. These measurements precede a separate payment-method question refinement. Replays reset language and dialogue context between clips and exclude player capture and screen rendering.
+
 ### Automatic pacing on the Fold
 
 The Android 17 Fold replayed the same 60 synthetic clips at six rates, with 20 clips per language at each rate. The earlier development build used a matching manual setting. The automatic build received only audio. It measures the rate of distinct rises in high-frequency energy to adjust pause timing, short-reply language hints and the amount of pitch-preserving expansion for Whisper. X-ASR still receives the original audio.

@@ -10,6 +10,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeechTempoTest {
+    @Test fun quietLeadIsBoundedAndDoesNotReplaceSpeechOrStackWithExpansion() {
+        val phrase = FloatArray(24_000) { (it + 1) / 24_000f }
+        val original = phrase.copyOf()
+        for (pace in listOf(SpeechPace.SLOW, SpeechPace.NORMAL)) {
+            val prepared = SpeechTempo.forWhisper(phrase, pace)
+            assertArrayEquals(FloatArray(2048) + original, prepared, 0f)
+            val reply = FloatArray(23_999)
+            assertSame(reply, SpeechTempo.forWhisper(reply, pace))
+            val atLimit = FloatArray(40_000 - 2048)
+            assertEquals(40_000, SpeechTempo.forWhisper(atLimit, pace).size)
+            val long = FloatArray(atLimit.size + 1)
+            assertSame(long, SpeechTempo.forWhisper(long, pace))
+            val empty = FloatArray(0)
+            assertSame(empty, SpeechTempo.forWhisper(empty, pace))
+        }
+        for (pace in listOf(SpeechPace.FAST, SpeechPace.RAPID)) {
+            assertArrayEquals(SpeechTempo.expand(phrase, pace.whisperFactor), SpeechTempo.forWhisper(phrase, pace), 0f)
+        }
+        assertArrayEquals(original, phrase, 0f)
+    }
+
     @Test fun longPhrasesStayBoundedAndKeepTheLastSyllable() {
         val full = FloatArray(SpeechFrames.MAX_SAMPLES)
         assertSame(full, SpeechTempo.expand(full, 2f))
