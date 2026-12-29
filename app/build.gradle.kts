@@ -36,6 +36,13 @@ android {
         }
         buildTypes.getByName("release").signingConfig = local
     }
+    val generated = rootProject.file("generated")
+    sourceSets["main"].assets.directories.add(generated.resolve("assets").absolutePath)
+    sourceSets["androidTest"].assets.directories.add(generated.resolve("fixtures").absolutePath)
+    if (providers.gradleProperty("benchmark").isPresent) {
+        sourceSets["androidTest"].assets.directories.add(generated.resolve("eval").absolutePath)
+    }
+    androidResources.noCompress += listOf("onnx", "lex", "bin", "spm")
     buildFeatures {
         compose = true
         buildConfig = true
@@ -46,6 +53,8 @@ android {
     }
 }
 dependencies {
+    implementation(files(rootProject.file("generated/libs/sherpa.aar")))
+    implementation(files(rootProject.file("generated/libs/foxlet.aar")))
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.11.0")
