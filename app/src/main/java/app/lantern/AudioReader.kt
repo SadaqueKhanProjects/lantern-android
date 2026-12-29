@@ -12,9 +12,7 @@ import android.os.Process
 import java.util.concurrent.locks.LockSupport
 import android.os.SystemClock
 import java.io.Closeable
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -27,12 +25,11 @@ internal class AudioReader(
     private val app: Context,
     private val projection: MediaProjection?,
     private val onStatus: (String) -> Unit,
-    private val onLine: (Caption) -> Unit,
+    private val onLine: (Long, Caption) -> Unit,
     private val onError: (String) -> Unit,
     private val playbackSpeed: Int
 ) : Closeable {
-    private class Frame(val index: Long, val samples: FloatArray)
-    private val queue = ArrayBlockingQueue<Frame>(60) // 4.8 seconds at 80 ms/frame
+    private val queue = AudioBacklog()
     @Volatile private var stopped = false
 
     fun start() {
@@ -86,7 +83,6 @@ internal class AudioReader(
 
     private fun read(input: AudioRecord) {
         val chunk = ShortArray(SpeechFrames.RATE * 80 / 1000)
-        var index = 0L
         var filled = 0
         var lastSignal = SystemClock.elapsedRealtime()
         var quiet = false
@@ -116,10 +112,7 @@ internal class AudioReader(
                         else -> "No sound yet. Check your microphone and speaker volume."
                     })
                 }
-                val frame = Frame(index++, FloatArray(chunk.size) { chunk[it] / 32768f })
-                if (!queue.offer(frame)) {
-                    queue.clear()
-                    queue.offer(frame)
+                if (queue.offer(FloatArray(chunk.size) { chunk[it] / 32768f })) {
                     onStatus("Catching up with playback…")
                 }
             }
@@ -129,17 +122,23 @@ internal class AudioReader(
         }
     }
 
+    fun isCurrent(index: Long) = !stopped && queue.isCurrent(index)
+
     private fun decode(speech: Speech, study: Study) {
         var expected = 0L
         while (!stopped) {
-            val frame = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+            val frame = queue.poll() ?: continue
+            if (!isCurrent(frame.index)) continue
             if (frame.index != expected) {
                 speech.reset()
                 study.reset()
             }
             expected = frame.index + 1
             speech.accept(frame.samples) { source, english, language ->
-                if (!stopped) onLine(study.render(source, english, language))
+                if (isCurrent(frame.index)) {
+                    val line = study.render(source, english, language)
+                    if (isCurrent(frame.index)) onLine(frame.index, line)
+                }
             }
         }
     }

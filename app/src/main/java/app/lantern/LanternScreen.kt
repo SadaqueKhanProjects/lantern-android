@@ -123,16 +123,20 @@ private fun ColumnScope.Listening(
         val notice = state.error ?: state.status.takeIf {
             it.isNotBlank() && it != "Listening" && it != "Listening for dialogue…"
         }
-        CaptionPanel(
-            line, wide, short, notice = notice, onStudy = { held = line },
-            navigation = if (lines.size < 2) null else {
-                {
-                    LineNavigation(index, lines.size) { target ->
-                        held = lines.getOrNull(target).takeUnless { target == lines.lastIndex }
+        // Keep selection while the held line moves through the ring. A new occurrence
+        // of identical words must start with its own selection and scroll position.
+        key(state.sequence - lines.lastIndex + index) {
+            CaptionPanel(
+                line, wide, short, notice = notice, onStudy = { held = line },
+                navigation = if (lines.size < 2) null else {
+                    {
+                        LineNavigation(index, lines.size) { target ->
+                            held = lines.getOrNull(target).takeUnless { target == lines.lastIndex }
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
     }
 }
 

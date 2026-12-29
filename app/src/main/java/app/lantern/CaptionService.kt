@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal object Live {
     val ui = MutableStateFlow(UiState())
     var service: CaptionService? = null
+    var starting = false
 }
 
 class CaptionService : Service() {
@@ -23,6 +24,8 @@ class CaptionService : Service() {
     private var reader: AudioReader? = null
     private var capture: MediaProjection? = null
     private var timer: CheckIn? = null
+    internal var controls: SessionControls? = null
+        private set
     private var panel: FloatingPanel? = null
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private val state get() = Live.ui.value
@@ -49,8 +52,11 @@ class CaptionService : Service() {
     @Suppress("DEPRECATION")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            MIC, PLAYBACK -> if (!state.active) {
+            MIC, PLAYBACK -> {
+                Live.starting = false
+                if (state.active) return START_NOT_STICKY
                 val mic = intent.action == MIC
+                controls = SessionControls()
                 Live.ui.value = UiState(active = true, mic = mic, status = "Starting…")
                 try {
                     check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -72,8 +78,15 @@ class CaptionService : Service() {
                     end("Couldn’t start audio. Check Lantern permissions and try again.")
                 }
             }
-            CONTINUE -> if (state.active) keepListening() else stopSelf()
-            else -> end()
+            STOP, CONTINUE -> {
+                val current = controls
+                when {
+                    current == null -> stopSelfResult(startId)
+                    intent.action == CONTINUE -> keepListening(intent.identifier)
+                    current.owns(intent.identifier) -> end()
+                }
+            }
+            else -> if (controls == null) stopSelfResult(startId)
         }
         return START_NOT_STICKY
     }
@@ -87,7 +100,7 @@ class CaptionService : Service() {
         }
         current = AudioReader(applicationContext, capture,
             { status -> deliver { update(state.copy(status = status)) } },
-            { line -> deliver { update(state.append(line)) } },
+            { index, line -> deliver { if (current.isCurrent(index)) update(state.append(line)) } },
             { error -> deliver { end(error) } },
             playbackSpeed = speed)
         reader = current
@@ -101,15 +114,22 @@ class CaptionService : Service() {
         if (!next.floating) return
         try {
             check(Settings.canDrawOverlays(this))
-            if (panel == null) panel = FloatingPanel(this, ::open, { end() }, ::keepListening)
+            if (panel == null) {
+                val owner = checkNotNull(controls)
+                panel = FloatingPanel(this, { if (controls === owner) open() },
+                    { if (controls === owner) end() }, { keepListening(owner.promptId) })
+            }
             panel?.show(next)
         } catch (_: RuntimeException) {
             closePanel()
             val message = "Couldn’t show captions. Try split screen."
-            if (!notifications.areNotificationsEnabled()) end(message)
+            if (!hasStopNotification()) end(message)
             else Live.ui.value = next.copy(floating = false, error = message)
         }
     }
+
+    internal fun hasStopNotification() = notifications.areNotificationsEnabled() &&
+        (notifications.getNotificationChannel("listening")?.importance ?: 0) > NotificationManager.IMPORTANCE_NONE
 
     fun float(enabled: Boolean): Boolean {
         if (!state.active) return false
@@ -139,7 +159,9 @@ class CaptionService : Service() {
             when (timer?.state(SystemClock.elapsedRealtime()) ?: return) {
                 CheckIn.State.STOP -> return end()
                 CheckIn.State.ASK -> if (!state.checkIn) {
+                    controls?.ask() ?: return
                     update(state.copy(checkIn = true))
+                    if (controls == null) return
                     if (notifications.areNotificationsEnabled()) notifications.notify(2, notification(true))
                 }
                 CheckIn.State.LISTEN -> Unit
@@ -148,18 +170,22 @@ class CaptionService : Service() {
         }
     }
 
-    fun keepListening() {
+    internal fun keepListening(promptId: String?) {
         val now = SystemClock.elapsedRealtime()
         val check = timer ?: return
         if (check.state(now) == CheckIn.State.STOP) return end()
+        if (controls?.consumePrompt(promptId) != true) return
         check.keepListening(now)
         notifications.cancel(2)
         update(state.copy(checkIn = false))
     }
 
     private fun notification(prompt: Boolean): Notification {
-        fun control(command: String): PendingIntent = PendingIntent.getService(
-            this, 0, Intent(this, CaptionService::class.java).setAction(command), PendingIntent.FLAG_IMMUTABLE)
+        val current = checkNotNull(controls)
+        // Intent extras alone do not distinguish PendingIntents.
+        fun control(command: String, id: String): PendingIntent = PendingIntent.getService(
+            this, 0, Intent(this, CaptionService::class.java).setAction(command).setIdentifier(id),
+            PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val source = if (state.mic) "microphone" else "device audio"
@@ -170,10 +196,11 @@ class CaptionService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .apply {
-                if (prompt) addAction(Notification.Action.Builder(null, "Keep listening", control(CONTINUE)).build())
+                if (prompt) addAction(Notification.Action.Builder(null, "Keep listening",
+                    control(CONTINUE, checkNotNull(current.promptId))).build())
                 if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }
-            .addAction(Notification.Action.Builder(null, "Stop", control(STOP)).build())
+            .addAction(Notification.Action.Builder(null, "Stop", control(STOP, current.id)).build())
             .build()
     }
 
@@ -184,6 +211,7 @@ class CaptionService : Service() {
 
     private fun release(error: String?) {
         main.removeCallbacks(tick)
+        controls = null
         timer = null
         reader?.close()
         reader = null
