@@ -95,18 +95,19 @@ class CaptionScreenTest {
             val standard = "Player speed ${PlaybackSpeed.label(100)}"
             val faster = PlaybackSpeed.rates.first { it > 100 }
             val label = PlaybackSpeed.label(faster)
+            val tallHeading = "What are you listening to?"
+            node(tallHeading)
             click(standard)
             click(label)
             node("Player speed $label")
             scenario.onActivity { size.value = 680 to 175 }
-            // Both layouts use the same labels. Wait for the old accessibility nodes to go away.
-            runner.uiAutomation.waitForIdle(250, 5000)
-            node("Player speed $label")
+            // Both layouts have Start and speed controls. Wait for the tall pane to be replaced.
+            node("Player speed $label", absent = tallHeading)
             click("Start listening")
             click("Stop listening")
             node(standard)
             scenario.onActivity { size.value = 360 to 420 }
-            node("What are you listening to?")
+            node(tallHeading)
             click(standard)
             click(label)
             node("Player speed $label")
@@ -124,13 +125,15 @@ class CaptionScreenTest {
         assertTrue(target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
-    private fun node(label: String): AccessibilityNodeInfo {
+    private fun node(label: String, absent: String? = null): AccessibilityNodeInfo {
         val pkg = runner.targetContext.packageName
         val until = SystemClock.uptimeMillis() + 5000
         while (SystemClock.uptimeMillis() < until) {
             runner.waitForIdleSync()
             val root = runner.uiAutomation.rootInActiveWindow
-            if (root?.packageName?.toString() == pkg) find(root, label)?.let { return it }
+            if (root?.packageName?.toString() == pkg && (absent == null || find(root, absent) == null)) {
+                find(root, label)?.let { return it }
+            }
             SystemClock.sleep(50)
         }
         error("Missing Lantern control or text: $label")

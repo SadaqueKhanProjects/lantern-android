@@ -40,6 +40,18 @@ At 0.75× the number of split lines fell from four to one. At 1.5× two lines ga
 
 On a separate Android 14 ARM64 emulator, each of six short synthetic replies followed a Korean lead-in and a Mandarin lead-in. The correct language was identified in 11 → 12 of 12 replies at 1.25× and 10 → 12 at 1.75×. The same emulator ran the setup and caption control tests with inert audio callbacks.
 
+### Airplane mode on the Fold
+
+An isolated development install on the SM-F976B (Android 17) had no unpacked translation models before the first run. Airplane mode was on, Wi-Fi was off and Android reported no default network before and after the replay. We repeated the same 12 synthetic clips at 1× with connectivity restored. They contain 26.78 seconds of speech and pauses across five English, three Korean and four Mandarin clips.
+
+- Each run produced one caption per clip with the expected language, Chinese, English and at least one word with pinyin and a definition. Eleven clips matched their normalized reference. The same English clip had two word edits in both runs.
+- Both runs matched all 18 Mandarin and 17 English concept checks, on both clean text and speech-derived captions. Separate device tests exercised all three translation directions and contextual readings. All ten unpacked translation files matched their pinned checksums.
+- These are direct engine checks. Matching scores on this small sample cannot establish fluency, time to a visible caption, a player’s download rights or its audio-sharing policy. The signed preview passed the packaged asset and permission checks separately.
+
+An Android 14 ARM64 emulator repeated the sample twice with Wi-Fi off, a 14.4 kbps network cap and 35–200 ms simulated network latency. Removing cellular registration alone left a default network. On the second run we disabled mobile data after the third clip and restored it after the eighth. Android reported no default network during the interruption and a new default network afterwards. All per-clip scores matched the Fold in both runs. Audio came from the test package, so this measures continued processing of available speech during a network change. A streaming player may still run out of audio.
+
+Separate airplane-mode UI tests on that emulator used invented captions and inert audio callbacks. One automated Start click failed after a resize and passed on retry. We changed the test to wait for the old layout to disappear. Caption navigation, speed selection across resize and the floating dictionary and Stop controls then passed in three consecutive runs with no default network.
+
 ## Repeat the procedure
 
 1. Create matched, consented test clips. Put raw mono signed 16-bit little-endian PCM at 16 kHz in generated/eval/bench/ID.pcm. Write generated/eval/bench.tsv with tab-separated ID, source language (en, zh or ko) and single-line reference, no header. Use one safe file stem per ID.
@@ -55,6 +67,10 @@ adb -s "$SERIAL" shell am instrument -w -r -e benchmark true \
 ```
 
 The [separate player](tests/player/README.md) checks the Android capture path with both capture policies. Test devices and the CI build are distinct. CI compiles device tests and runs JVM tests. Device testing is local.
+
+### Comparing network conditions
+
+Use a fresh, isolated debug install for the offline run. Before the first replay, enable airplane mode on the test device, turn Wi-Fi off and confirm there is no active default network. Add `-e limit 12 -e checks true` to the benchmark above with a multilingual sample and its [concept checks](#optional-translation-checks). The limit selects the first matching rows after any group filter. Restore the original network settings and repeat with the same files. Compare per-clip errors, language, caption count, study fields and concept scores. Startup costs can differ after the first run unpacks the models.
 
 ### Comparing playback speeds
 

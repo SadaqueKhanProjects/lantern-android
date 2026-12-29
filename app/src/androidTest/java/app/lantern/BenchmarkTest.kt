@@ -60,7 +60,10 @@ class BenchmarkTest {
         val inst = InstrumentationRegistry.getInstrumentation()
         val files = inst.context.assets
         val rows = files.open("bench.tsv").bufferedReader().use { it.readLines() }
-        val selected = rows.filter { it.startsWith(args.getString("group").orEmpty()) }
+        // Bound short, paired replays without repackaging the source clips between runs.
+        val limit = args.getString("limit")?.toInt() ?: rows.size
+        require(limit > 0)
+        val selected = rows.filter { it.startsWith(args.getString("group").orEmpty()) }.take(limit)
         assertTrue(selected.isNotEmpty())
         val checks = if (args.getString("checks") == "true") {
             buildMap<String, Checks> {

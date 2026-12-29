@@ -15,6 +15,14 @@ The first preview targets ARM64 phones running Android 11 or newer. Use a recent
 4. For full-screen viewing, tap **Float captions** and allow Lantern to appear on top. Drag the language label, tap it to move between top and bottom, or tap **•••** for size, opacity, lock and recent words. **−** collapses the panel. The square stops listening. Tap the notification to reopen Lantern.
 5. Stop in the app, panel or notification. Locking the phone, removing the task or ending Android sharing also stops capture. After one hour, keep listening explicitly or Lantern stops after another minute.
 
+### Watching on a plane or with a weak signal
+
+Lantern can caption its first video offline. The APK includes speech recognition, translation, pinyin and the dictionary. Leave about 200 MB free after installation for the translators to unpack as you use each language.
+
+1. Download the movie in your player before leaving. Try the actual download in airplane mode with Wi-Fi off and the headphones you plan to use. Some players need to renew download access or restrict audio sharing.
+2. Start **Device audio** and approve Android’s sharing prompt. Play a scene with dialogue and check that captions appear. If the player blocks sharing, use its own subtitles or try a permitted local video in a compatible player.
+3. For a long movie, respond to the hourly **Keep listening** prompt within a minute. If a stream stalls, Lantern needs the player to deliver speech again before it can caption the next line.
+
 ### When captions are missing
 
 - [Android playback capture](https://developer.android.com/media/platform/av-capture) depends on the source app, audio usage, user profile and individual player. It can deliver silence even when the video is audible. Try an ordinary spoken clip first. Protected services can also hide floating windows or restrict split screen. Lantern cannot override these policies.
@@ -32,6 +40,7 @@ python3 scripts/test_release.py
 python3 scripts/speech.py
 python3 scripts/study.py
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+python3 scripts/release.py --check-debug
 ```
 
 Use an unlocked ARM64 test device, set SERIAL to its adb identifier, then run the tests. The opt-in replay in [RESULTS.md](RESULTS.md) requires local inputs.
@@ -60,7 +69,7 @@ The Python preparation scripts check hashes and generate local assets. No extern
 
 ## Releases
 
-CI runs offline-policy and release checks, JVM tests, lint and debug assembly on pull requests. GitHub’s standard Linux runner compiles the instrumentation suite. A physical phone or ARM64 emulator runs the device checks separately. No hosted test farm, paid runner, build cache or persistent build artifact is required.
+CI runs offline-policy and release checks, JVM tests, lint and debug assembly on pull requests. Both CI and release verification inspect the built APK for unexpected permissions, missing offline assets and mismatched model checksums. GitHub’s standard Linux runner compiles the instrumentation suite. A physical phone or ARM64 emulator runs the device checks separately. No hosted test farm, paid runner, build cache or persistent build artifact is required.
 
 1. Increment the semantic version and Android version code in version.properties. Update RELEASE.md. Merge only a green PR after review and local device testing.
 2. On a clean updated main branch, prepare the models as above, then run `./gradlew assembleRelease` and `python3 scripts/release.py --check`. Only the release owner has the local PKCS12 key under .signing/ with alias lantern and a separately protected password file. Keep an encrypted backup outside the project. signing.sha256 contains only the public certificate fingerprint.

@@ -14,15 +14,32 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+import speech
+import study
+
 REPO = "SadaqueKhanProjects/lantern-android"
 PACKAGE = "io.github.lanterncaptions.android"
 APK = Path("app/build/outputs/apk/release/app-release.apk")
+DEBUG_APK = Path("app/build/outputs/apk/debug/app-debug.apk")
 TOOLS = Path(os.getenv("ANDROID_HOME", Path.home() / "Library/Android/sdk")) / "build-tools/36.0.0"
 PERMISSIONS = {
     "android.permission." + name for name in (
         "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION", "FOREGROUND_SERVICE_MICROPHONE",
         "POST_NOTIFICATIONS", "RECORD_AUDIO", "SYSTEM_ALERT_WINDOW",
     )
+}
+# Reuse build-time pins without downloading anything, even on the publication runner.
+MODEL_HASHES = {
+    "assets/speech/silero_vad.onnx": speech.DOWNLOADS[speech.SPEECH / "silero_vad.onnx"][1],
+    **{f"assets/speech/{name}": digest for _, _, files in speech.PACKS
+       for name, digest in files.items() if not name.endswith(".wav")},
+    **{f"assets/study/{pair}/{name}": digest for pair, files in study.MODELS.items()
+       for name, _, digest in files},
+}
+OFFLINE_FILES = {
+    "assets/study/words.lex", "assets/study/dialogue.tsv", "assets/study/models.json",
+    "lib/arm64-v8a/libsherpa-onnx-jni.so", "lib/arm64-v8a/libfoxlet.so", "lib/arm64-v8a/libc++_shared.so",
+    *MODEL_HASHES,
 }
 
 
@@ -43,27 +60,48 @@ def version():
     return name, code
 
 
-def check_package(path):
+def check_offline_apk(path, *, debug):
     name, code = version()
+    package = PACKAGE + ".debug" if debug else PACKAGE
+    if debug:
+        name += "-debug"
+    info = output(TOOLS / "aapt2", "dump", "badging", path)
+    identity = f"package: name='{package}' versionCode='{code}' versionName='{name}'"
+    require(info.startswith(identity) and ("application-debuggable" in info) == debug, "Wrong package or build")
+    require("native-code: 'arm64-v8a'" in info, "Missing ARM64 libraries")
+    permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", info, re.M))
+    permissions.discard(package + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+    require(permissions == PERMISSIONS, f"Unexpected permissions: {permissions ^ PERMISSIONS}")
+    with ZipFile(path) as archive:
+        require(not any(n.startswith("assets/bench") or n.endswith((".wav", ".pcm", ".mp4"))
+                        for n in archive.namelist()), "Found test media in APK")
+        missing = OFFLINE_FILES - {entry.filename for entry in archive.infolist() if entry.file_size}
+        require(not missing, f"Missing or empty offline files: {sorted(missing)}")
+        # Study.install uses the packaged catalog to decide which files to unpack and verify.
+        catalog = json.loads(archive.read("assets/study/models.json"))
+        require(set(catalog) == set(study.MODELS), "Unexpected offline translation directions")
+        for pair, files in study.MODELS.items():
+            expected = {name: digest for name, _, digest in files}
+            listed = {name: entry.get("sha256") for name, entry in catalog[pair].items()}
+            require(listed == expected, f"Incorrect offline model catalog: {pair}")
+        for filename, expected in MODEL_HASHES.items():
+            with archive.open(filename) as model:
+                require(hashlib.file_digest(model, "sha256").hexdigest() == expected,
+                        f"Unexpected model checksum: {filename}")
+
+
+def check_package(path):
     expected = Path("signing.sha256").read_text().strip().lower().replace(":", "")
     require(re.fullmatch("[0-9a-f]{64}", expected), "Invalid signing.sha256")
     certs = output(TOOLS / "apksigner", "verify", "--print-certs", path)
     actual = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]+)$", certs, re.M)
     require(actual == [expected], "Unexpected signing identity")
-    info = output(TOOLS / "aapt2", "dump", "badging", path)
-    identity = f"package: name='{PACKAGE}' versionCode='{code}' versionName='{name}'"
-    require(info.startswith(identity) and "application-debuggable" not in info, "Wrong package or build")
-    require("native-code: 'arm64-v8a'" in info, "Missing ARM64 libraries")
-    permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", info, re.M))
-    permissions.discard(PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
-    require(permissions == PERMISSIONS, f"Unexpected permissions: {permissions ^ PERMISSIONS}")
+    check_offline_apk(path, debug=False)
     # Reject a correctly signed but stale APK. AGP writes this on release builds.
     with ZipFile(path) as archive:
         metadata = archive.read("META-INF/version-control-info.textproto").decode()
         revisions = re.findall(r'^\s*revision: "([a-f0-9]+)"$', metadata, re.M)
         require(revisions == [output("git", "rev-parse", "HEAD")], "APK revision differs from checkout")
-        require(not any(n.startswith("assets/bench") or n.endswith((".wav", ".pcm", ".mp4"))
-                        for n in archive.namelist()), "Found test media in APK")
     with path.open("rb") as fp:
         return hashlib.file_digest(fp, "sha256").hexdigest()
 
@@ -185,10 +223,15 @@ def publish(release_id, metadata, apk_name, checksum_name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-debug", action="store_true", help="Check the assembled debug APK offline")
     mode.add_argument("--check", action="store_true", help="Check only the signed APK, offline")
     mode.add_argument("--dispatch", action="store_true", help="Start publication after staging")
     mode.add_argument("--publish", type=int, metavar="DRAFT_ID", help="Re-verify and publish an existing draft")
     args = parser.parse_args()
+    if args.check_debug:
+        check_offline_apk(DEBUG_APK, debug=True)
+        print("Verified debug APK permissions, offline models and language assets")
+        return
     if args.check:
         print("APK SHA-256", check_package(APK))
         return
