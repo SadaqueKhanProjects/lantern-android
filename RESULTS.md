@@ -1,0 +1,44 @@
+# Android preview validation
+
+## Paired speech replay
+
+Lantern 0.1.0 engine, Galaxy Z Fold (ARM64, Android 17), compared with Lantern for macOS 1.11.4 using the same 16 kHz mono audio. Each row has 24 clips. Lower error rates are better. English uses word edit distance (WER). Korean and simplified Mandarin use character edit distance (CER), ignoring punctuation and spaces. The denominator is all reference units in the row. A completely missed transcript contributes its full reference length.
+
+| Speech | Desktop error | Fold error | Fold edits / units |
+| --- | ---: | ---: | ---: |
+| English, original | 11.70% | 4.26% | 8 / 188 |
+| English, harder | 16.49% | 5.85% | 11 / 188 |
+| Korean, original | 19.52% | 13.97% | 88 / 630 |
+| Korean, harder | 35.87% | 22.70% | 143 / 630 |
+| Mandarin, original | 5.29% | 5.14% | 35 / 681 |
+| Mandarin, harder | 9.40% | 9.10% | 62 / 681 |
+| Korean, short synthetic dialogue | 2.02% | 1.01% | 2 / 198 |
+| Mandarin, short synthetic dialogue | 0.50% | 0.50% | 1 / 201 |
+
+- 192 replays include repeated material. The 72 harder samples reuse the 72 original read-speech recordings with speed and/or noise changes. Sources are LibriSpeech for English and Google FLEURS for Korean and Mandarin. The remaining 48 are synthetic everyday lines. These are local development samples used to choose models. They do not represent 192 independent speakers or an unseen television benchmark.
+- Whisper Base alone made 20.74% and 28.72% word errors on the two English rows. Switching to X-ASR improved both. Moving to multilingual Whisper Small for detection and Korean reduced Korean errors from 22.70% and 43.02%. It increases download size and compute time.
+- 191/192 replays included the expected language. All 192 produced some output. Nonempty English, Hanzi, pinyin and dictionary output was checked separately from transcript scoring. Presence does not guarantee the correct sense, pronunciation, grammar or tone. Korean translation passes through English, which can compound errors.
+- Processing 839.35 seconds of audio took 289 seconds in total including the study step. Per-clip median was 1.19 seconds, 95th percentile 3.30 seconds. In 191/192 cases processing took less than the clip duration. This feeds prerecorded buffers directly to the engine. Live captions additionally wait for a phrase boundary. Sustained heat, other apps and speech without pauses can increase delay.
+- Desktop and Android have different engines. This comparison only scores source recognition. It cannot establish translation parity or accuracy on a particular series, accent, music bed or stream.
+
+## Repeat the procedure
+
+1. Create matched, consented test clips. Put raw mono signed 16-bit little-endian PCM at 16 kHz in generated/eval/bench/ID.pcm. Write generated/eval/bench.tsv with tab-separated ID, source language (en, zh or ko) and single-line reference, no header. Use one safe file stem per ID.
+2. Build with the opt-in benchmark flag. Only the isolated test APK contains those clips. Install both debug packages on a selected ARM64 device. Keep all generated files and local test packages private.
+3. Run the commands below. Each status record gives ID, edits, reference unit count, language match, caption count, study output coverage flag, sample count and elapsed milliseconds. Sum edits and reference units before dividing. Use the same files and normalization for both platforms.
+
+```sh
+./gradlew -Pbenchmark assembleDebug assembleDebugAndroidTest
+adb -s "$SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "$SERIAL" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s "$SERIAL" shell am instrument -w -r -e benchmark true \
+  -e class app.lantern.BenchmarkTest io.github.lanterncaptions.android.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The [separate player](tests/player/README.md) checks the Android capture path with both capture policies. Test devices and the CI build are distinct. CI compiles device tests and runs JVM tests. Device testing is local.
+
+## Device checks
+
+- Android 17 on the Fold ran the native speech and machine translation tests, local model replay and silence rejection without opening the microphone or changing the foreground.
+- Android 14 on a separate ARM64 emulator ran the interactive caption test using synthetic dialogue. This checked tapping a word, previous and live navigation, the wide dictionary, the float control and the Stop button in a 175 dp panel. The first cold run timed out while the emulator was under load. The unchanged test passed on a subsequent boot.
+- JVM tests cover the hourly check-in and timeout with a simulated clock. Device coverage does not certify third-party services, protected video, Bluetooth, microphone quality or long-term battery use.
