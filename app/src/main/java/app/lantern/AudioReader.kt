@@ -9,6 +9,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.os.Process
+import java.util.concurrent.locks.LockSupport
 import android.os.SystemClock
 import java.io.Closeable
 import java.util.concurrent.ArrayBlockingQueue
@@ -85,6 +86,7 @@ internal class AudioReader(
     private fun read(input: AudioRecord) {
         val chunk = ShortArray(SpeechFrames.RATE * 80 / 1000)
         var index = 0L
+        var filled = 0
         var lastSignal = SystemClock.elapsedRealtime()
         var quiet = false
         input.startRecording()
@@ -92,11 +94,19 @@ internal class AudioReader(
         onStatus("Listening for dialogue…")
         try {
             while (!stopped) {
-                val n = input.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
+                val n = input.read(chunk, filled, chunk.size - filled, AudioRecord.READ_NON_BLOCKING)
                 if (stopped) return
+                // Never leave a stalled audio driver holding the mic after Stop.
+                if (n == 0) {
+                    LockSupport.parkNanos(20_000_000L)
+                    continue
+                }
                 check(n > 0)
+                filled += n
+                if (filled < chunk.size) continue
+                filled = 0
                 val now = SystemClock.elapsedRealtime()
-                if ((0 until n).any { abs(chunk[it].toInt()) > 24 }) lastSignal = now
+                if (chunk.any { abs(it.toInt()) > 24 }) lastSignal = now
                 if (quiet != (now - lastSignal >= 10_000L)) {
                     quiet = !quiet
                     onStatus(when {
@@ -105,7 +115,7 @@ internal class AudioReader(
                         else -> "No sound yet. Check your microphone and speaker volume."
                     })
                 }
-                val frame = Frame(index++, FloatArray(n) { chunk[it] / 32768f })
+                val frame = Frame(index++, FloatArray(chunk.size) { chunk[it] / 32768f })
                 if (!queue.offer(frame)) {
                     queue.clear()
                     queue.offer(frame)

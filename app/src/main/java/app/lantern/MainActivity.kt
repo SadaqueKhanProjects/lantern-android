@@ -94,6 +94,8 @@ class MainActivity : ComponentActivity() {
     private fun togglePanel() {
         if (Live.ui.value.floating) {
             Live.service?.float(false)
+        } else if (!getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
+            Live.service?.notice("Allow notifications for floating captions and a Stop button outside Lantern. Split screen still works.")
         } else if (Settings.canDrawOverlays(this)) {
             showPanel()
         } else {

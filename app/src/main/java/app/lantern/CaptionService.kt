@@ -103,7 +103,9 @@ class CaptionService : Service() {
             panel?.show(next)
         } catch (_: RuntimeException) {
             closePanel()
-            Live.ui.value = next.copy(floating = false, error = "Couldn’t show captions. Try split screen.")
+            val message = "Couldn’t show captions. Try split screen."
+            if (!notifications.areNotificationsEnabled()) end(message)
+            else Live.ui.value = next.copy(floating = false, error = message)
         }
     }
 
