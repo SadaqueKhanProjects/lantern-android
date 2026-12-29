@@ -69,6 +69,9 @@ class Speech(private val assets: AssetManager) : Closeable {
     fun accept(samples: FloatArray, emit: (String, String?, String) -> Unit) {
         check(!closed)
         frames.accept(samples) { audio, adjacent -> recognize(audio, adjacent, emit) }
+        // Load Whisper on this same worker while the first phrase is still being
+        // spoken. Silence and short clicks should never pay the model's startup cost.
+        if (!whisper.isInitialized() && frames.hasSpeech()) whisper.value
     }
 
     fun finish(emit: (String, String?, String) -> Unit) {

@@ -126,6 +126,8 @@ internal class Lexicon(private val data: ByteArray) {
             }
             "还" -> if (next != null && next in "钱债书贷款给") word("huán", "to return / repay")
                 else word("hái", "still / also")
+            "行" -> if (ordinal.containsMatchIn(text.substring(0, start))) word("háng", "row / line")
+                else word("xíng", "okay / possible")
             "得" -> if (before != null && before in "我你他她们都还也就") word("děi", "must / have to")
                 else word("de", "links an action to how it is done")
             "地" -> if (start == 0 || next == null || next in "上下里面板球") word("dì", "ground / place")
@@ -147,6 +149,7 @@ internal class Lexicon(private val data: ByteArray) {
     companion object {
         private val runs = Regex("[㐀-鿿]+|[0-9]{1,2}:[0-9]{2}|[a-zA-Z0-9]+(?:[-'.][a-zA-Z0-9]+)*|(?s:.)")
         private val nonLetter = Regex("[^a-z]+")
+        private val ordinal = Regex("第[零一二三四五六七八九十百千万几]+$")
         private val stopWords = setOf("and", "the", "for", "not", "from", "with", "someone", "something")
         private val common = listOf(
             Word("我", "wǒ", "I / me"), Word("我们", "wǒ men", "we / us"),
@@ -164,7 +167,7 @@ internal class Lexicon(private val data: ByteArray) {
             Word("几", "jǐ", "how many / several"), Word("看", "kàn", "to watch / see"),
             Word("说", "shuō", "to say / speak"), Word("听", "tīng", "to listen / hear"),
             Word("想", "xiǎng", "to think / want"), Word("会", "huì", "can / will"),
-            Word("行", "xíng", "okay / possible"), Word("重", "zhòng", "heavy"),
+            Word("重", "zhòng", "heavy"),
             Word("在", "zài", "at / in / doing"), Word("个", "ge", "general measure word"),
             Word("东西", "dōng xi", "thing / stuff"), Word("不用", "bù yòng", "no need to"),
             Word("快点儿", "kuài diǎnr", "hurry up"), Word("没事儿", "méi shìr", "it’s OK"),

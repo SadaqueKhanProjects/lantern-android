@@ -21,6 +21,25 @@ class StudyTest {
         assertNull(dialogue.lookup("I'm running late?"))
     }
 
+    @Test fun onlySchedulingRequestsMoveToATime() {
+        assertEquals("能改到明天上午吗？", dialogue.lookup("Can we move it to tomorrow morning?"))
+        assertEquals("会议能改到今天下午吗？", dialogue.lookup("Could we reschedule the meeting to this afternoon?"))
+        assertNull(dialogue.lookup("Can we move it to the other room?"))
+        assertNull(dialogue.lookup("Can we move it to tomorrow morning instead of cancelling?"))
+        assertNull(dialogue.lookup("Can't we move it to tomorrow morning?"))
+    }
+
+    @Test fun koreanMealOffersPreserveThePayerWithoutInventingOne() {
+        assertEquals(BilingualPhrase("Dinner is on me.", "晚饭我请客。"), KoreanOffers.lookup("저녁은 제가 살게요."))
+        assertEquals(BilingualPhrase("I'll buy lunch today.", "今天午饭我来买。"), KoreanOffers.lookup("오늘 내가 점심을 살게!"))
+        assertEquals(BilingualPhrase("I'll buy coffee.", "咖啡我来买。"), KoreanOffers.lookup("제가 커피를 살게요."))
+        assertEquals(BilingualPhrase("Coffee is on me.", "咖啡我请客。"), KoreanOffers.lookup("커피는제가사겠습니다"))
+        for (text in listOf("서울에서 살게요.", "제가 저녁을 안 살게요.", "누가 커피를 살게요?",
+            "내가 커피를 살게요?", "언니가 저녁을 살게요.", "저녁은 제가 살게요. 먼저 가세요.")) {
+            assertNull(KoreanOffers.lookup(text))
+        }
+    }
+
     @Test fun briefContextCanChangeAnIdiomaticReading() {
         val cake = "It's a piece of cake."
         assertEquals("这太简单了！", dialogue.lookup(cake))
@@ -62,6 +81,15 @@ class StudyTest {
         assertEquals("huán", terms("他还钱了").first { it.han == "还" }.pinyin)
         assertEquals("hái", terms("我还没去").first { it.han == "还" }.pinyin)
         assertEquals("yīn yuè", terms("音乐").single().pinyin)
+    }
+
+    @Test fun numberedRowsAndAgreementUseDifferentReadings() {
+        for (text in listOf("第一行是标题。", "请读第十二行。", "你说的是第几行？")) {
+            assertEquals(Word("行", "háng", "row / line"), terms(text).single { it.han == "行" })
+        }
+        val answer = terms("行，明天见。")
+        assertEquals(Word("行", "xíng", "okay / possible"), answer.first())
+        assertEquals(Word("明天见", "míng tiān jiàn", "see you tomorrow"), answer.single { it.han == "明天见" })
     }
 
     @Test fun shortGrammarExplanationsMatchRoleInSentence() {

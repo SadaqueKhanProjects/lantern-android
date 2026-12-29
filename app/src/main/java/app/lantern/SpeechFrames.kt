@@ -98,8 +98,13 @@ internal class SpeechFrames(private val probability: (FloatArray) -> Float) {
         return (split until count).all { power[it] < 0.01f * sum / 16 }
     }
 
+    /** Use the same speech threshold for starting the decoder and emitting a phrase. */
+    fun hasSpeech(): Boolean = hasSpeech(count)
+
+    private fun hasSpeech(n: Int): Boolean = (0 until n).count { voiced[it] } >= 5
+
     private fun cut(n: Int, emit: (FloatArray, Boolean) -> Unit) {
-        if ((0 until n).count { voiced[it] } >= 5) {
+        if (hasSpeech(n)) {
             val phrase = audio.copyOf(n * FRAME)
             val maximum = phrase.maxOf { abs(it) }
             if (maximum in 0.002f..0.35f) {

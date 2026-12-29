@@ -11,6 +11,27 @@ import org.junit.Test
 
 /** Opt-in reference replay in the isolated test APK. Never opens a recorder or writes dialogue. */
 class BenchmarkTest {
+    // A concept check can accept synonyms. It cannot grade fluency or rule out added details.
+    private class Checks(chinese: String, english: String) {
+        private fun patterns(value: String) = if (value == "-") emptyList() else value.split(';').map {
+            require(it.isNotBlank())
+            Regex(it, RegexOption.IGNORE_CASE)
+        }
+        private val zh = patterns(chinese)
+        private val en = patterns(english)
+        init {
+            require(zh.isNotEmpty() || en.isNotEmpty()) { "Provide at least one concept" }
+        }
+
+        fun score(lines: List<Caption>): List<Int> {
+            if (lines.isEmpty()) return listOf(0, zh.size, 0, en.size)
+            val han = lines.joinToString("") { it.chinese }
+            val english = lines.joinToString(" ") { it.english }
+            return listOf(zh.count { it.containsMatchIn(han) }, zh.size,
+                en.count { it.containsMatchIn(english) }, en.size)
+        }
+    }
+
     private fun units(text: String, lang: String): List<String> {
         val pattern = when (lang) {
             "en" -> Regex("[a-z0-9']+")
@@ -41,6 +62,16 @@ class BenchmarkTest {
         val rows = files.open("bench.tsv").bufferedReader().use { it.readLines() }
         val selected = rows.filter { it.startsWith(args.getString("group").orEmpty()) }
         assertTrue(selected.isNotEmpty())
+        val checks = if (args.getString("checks") == "true") {
+            buildMap<String, Checks> {
+                files.open("checks.tsv").bufferedReader().forEachLine {
+                    val fields = it.split('\t')
+                    require(fields.size == 3) { "Expected ID and two concept fields" }
+                    val (id, chinese, english) = fields
+                    require(put(id, Checks(chinese, english)) == null) { "Duplicate concept ID" }
+                }
+            }
+        } else null
         Speech(inst.targetContext.assets).use { speech ->
             Study(inst.targetContext).use { study ->
                 for (row in selected) {
@@ -69,6 +100,14 @@ class BenchmarkTest {
                     val correct = captions.isNotEmpty() && captions.all { it.language == lang }
                     val values = listOf(id, distance, ref.size, correct, captions.size, full, samples.size, elapsed)
                     inst.sendStatus(2, Bundle().apply { putString("lantern", values.joinToString(",")) })
+                    if (checks != null) {
+                        val check = checks.getValue(id)
+                        study.reset()
+                        val clean = study.render(reference, null, lang)
+                        val scores = listOf(id) + check.score(listOf(clean)) +
+                            check.score(captions.filter { it.language == lang })
+                        inst.sendStatus(2, Bundle().apply { putString("concepts", scores.joinToString(",")) })
+                    }
                 }
             }
         }

@@ -37,6 +37,18 @@ adb -s "$SERIAL" shell am instrument -w -r -e benchmark true \
 
 The [separate player](tests/player/README.md) checks the Android capture path with both capture policies. Test devices and the CI build are distinct. CI compiles device tests and runs JVM tests. Device testing is local.
 
+### Optional translation checks
+
+To separate translation errors from speech errors, add a local `generated/eval/checks.tsv` before building the benchmark APK. Supply three tab-separated fields per row with no header. Use the matching clip ID, required Mandarin concepts, then required English concepts. Separate concepts with `;` and use `|` for alternatives within a concept. Patterns are trusted, case-insensitive Kotlin regular expressions. Use `-` for a direction that does not need translation. For example, a Mandarin line about finding a lost key might have this row.
+
+```text
+zh01	-	key;found|located
+```
+
+Add `-e checks true` alongside `-e benchmark true`. Each `concepts` record contains the ID followed by Mandarin matches, Mandarin total, English matches and English total for the clean reference, then the same four counts for speech-derived captions in the expected language. A missing caption scores zero matches. The reference pass runs after the timed replay with dialogue context reset. Keep checks fixed between builds and count missed lines in the denominator.
+
+Use independent sentences for this test. The checks can miss valid paraphrases or accept a sentence with the wrong intent. Review naturalness, polarity, contextual replies, pronunciation and dictionary senses separately. Playback latency needs a real player and a visible caption.
+
 ## Device checks
 
 - Android 17 on the Fold ran the native speech and machine translation tests, local model replay and silence rejection without opening the microphone or changing the foreground.

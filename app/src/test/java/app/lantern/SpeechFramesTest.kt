@@ -13,6 +13,18 @@ class SpeechFramesTest {
     private val frames = SpeechFrames { if (it.first() > 0f) 1f else 0f }
     private val emit: (FloatArray, Boolean) -> Unit = { pcm, adjacent -> calls.add(pcm to adjacent) }
 
+    @Test fun decoderCanStartDuringTheFirstPhraseButNotForSilenceOrClicks() {
+        frames.accept(audio(100, 0f) + audio(4), emit)
+        assertFalse(frames.hasSpeech())
+        frames.accept(audio(12, 0f), emit)
+        assertFalse(frames.hasSpeech())
+        frames.accept(audio(5), emit)
+        assertTrue(frames.hasSpeech())
+        assertTrue(calls.isEmpty())
+        frames.reset()
+        assertFalse(frames.hasSpeech())
+    }
+
     @Test fun nonSpeechAndBriefClicksProduceNoLines() {
         frames.accept(audio(200, 0f) + audio(4) + audio(40, 0f), emit)
         frames.finish(emit)

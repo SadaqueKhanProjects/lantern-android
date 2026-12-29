@@ -115,7 +115,10 @@ def mark(syllable):
 def readings(lines):
     rows = {}
     han = re.compile(r"\S+ ([㐀-䶿一-鿿]{1,12}) \[([^\]]+)\] /(.+)/")
-    skip = re.compile(r"^(?:CL:|see |variant |surname |used in |also |old variant|abbr\.|same as )", re.I)
+    # A pointer to a Chinese headword is metadata. "See you tomorrow" is a gloss.
+    skip = re.compile(
+        r"^(?:CL:|see (?:also\b|.*[㐀-鿿])|variant |surname |used in |also |old variant|abbr\.|same as )", re.I
+    )
     for line in lines:
         match = han.fullmatch(line.strip())
         if not match:

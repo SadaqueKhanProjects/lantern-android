@@ -12,6 +12,16 @@ import org.junit.runner.RunWith
 class StudyDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun numberedLineAndFarewellKeepTheirContextInThePackagedDictionary() {
+        Study(context).use { study ->
+            val row = study.render("第一行是标题。", null, "zh")
+            val answer = study.render("行，明天见。", null, "zh")
+            assertTrue(row.words.any { it.han == "行" && it.pinyin == "háng" && "line" in it.meaning })
+            assertTrue(answer.words.any { it.han == "行" && it.pinyin == "xíng" })
+            assertTrue(answer.words.any { it.han == "明天见" && it.meaning == "see you tomorrow" })
+        }
+    }
+
     @Test fun allModelDirectionsRunWithLocalAssets() {
         Study(context).use { study ->
             val english = study.render("The train arrives at the station tomorrow.", null, "en")
