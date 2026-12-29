@@ -27,5 +27,12 @@ jobs:
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
       - name: Check offline permissions and version
         run: python3 scripts/check.py
+      - name: Prepare the pinned models and dictionaries
+        run: |
+          set -e
+          python3 scripts/speech.py &
+          speech=$!
+          python3 scripts/study.py
+          wait "$speech"
       - name: Test, lint and compile device checks
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest --stacktrace
