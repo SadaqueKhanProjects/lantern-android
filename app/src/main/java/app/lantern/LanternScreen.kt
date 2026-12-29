@@ -64,11 +64,11 @@ fun LanternScreen(
                 }
             }
         }
-        if (state.active && state.checkIn) {
+        if (state.active && state.checkIn != null) {
             AlertDialog(
                 onDismissRequest = {},
-                title = { Text("Still watching?") },
-                text = { Text("Keep listening for another hour? Lantern will stop automatically if you don’t respond.") },
+                title = { Text(state.checkIn.title) },
+                text = { Text("Lantern will stop listening in one minute unless you continue.") },
                 confirmButton = { TextButton(onContinue) { Text("Keep listening") } },
                 dismissButton = { TextButton(onStop) { Text("Stop listening") } }
             )

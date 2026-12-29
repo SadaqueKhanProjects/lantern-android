@@ -28,5 +28,12 @@ internal class AudioBacklog {
 
     fun isCurrent(index: Long): Boolean = index >= firstValid
 
+    /** Called once by the reader on entering silence. Invalidate pending results
+     * and leave an index gap so resumed audio starts with fresh decoder context. */
+    fun breakStream() {
+        firstValid = ++next
+        frames.clear()
+    }
+
     fun clear() = frames.clear()
 }

@@ -9,6 +9,50 @@ import java.nio.ByteOrder
 
 /** Decoder smoke test with the upstream X-ASR sample. Does not record or open a player. */
 class SpeechDeviceTest {
+    @Test fun firstPlaybackBlockAfterUnloadingStillReachesBothModels() {
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val data = runner.context.assets.open("bilingual.pcm").use { it.readBytes() }
+        val audio = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val queue = AudioBacklog()
+        val activity = AudioActivity(0, CheckIn(0))
+        var now = 0L
+        // Retain only flags, never the recognised lines.
+        val languages = mutableListOf<String>()
+        CaptionDecoder(runner.targetContext, queue::isCurrent) { _, caption ->
+            assertTrue(caption.words.any { it.pinyin.isNotBlank() })
+            assertTrue(caption.english.isNotBlank())
+            languages.add(caption.language)
+        }.use { decoder ->
+            fun feed(samples: ShortArray) {
+                now += 80
+                if (activity.accept(now, samples)) {
+                    assertTrue(!queue.offer(FloatArray(samples.size) { samples[it] / 32768f }))
+                    decoder.accept(checkNotNull(queue.poll()))
+                }
+            }
+            fun play(): List<String> {
+                languages.clear()
+                audio.rewind()
+                while (audio.hasRemaining()) {
+                    val block = ShortArray(1280)
+                    audio.get(block, 0, minOf(block.size, audio.remaining()))
+                    feed(block)
+                }
+                repeat(15) { feed(ShortArray(1280)) }
+                assertTrue("Missing bilingual output", languages.containsAll(listOf("en", "zh")))
+                return languages.toList()
+            }
+            val first = play()
+            now += AudioActivity.RELEASE
+            assertTrue(!activity.accept(now, null) && activity.quiet)
+            queue.breakStream()
+            assertTrue(activity.releaseModels(now))
+            decoder.unload()
+            decoder.unload()
+            assertTrue(first == play())
+        }
+    }
+
     @Test fun packagedRuntimeRecognizesSpeechAndIgnoresSilence() {
         val runner = InstrumentationRegistry.getInstrumentation()
         val data = runner.context.assets.open("bilingual.pcm").use { it.readBytes() }

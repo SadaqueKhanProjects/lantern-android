@@ -13,7 +13,14 @@ The first preview targets ARM64 phones running Android 11 or newer. Use a recent
    Android labels the audio permission as microphone access even for playback capture. Accept audio sharing for the current session and notifications for the Stop control. Screen sharing is Android’s consent mechanism. Lantern never requests video frames, creates a display or saves a recording.
 3. Play content in the other app. For split screen, put your player above Lantern using Android Recents, or use them side by side when unfolded. On wider windows a dictionary appears on the left. Tap a word to hold the line and see its meaning. Use the arrows to revisit a caption or **Back to live** to catch up.
 4. For full-screen viewing, tap **Float captions** and allow Lantern to appear on top. Drag the language label, tap it to move between top and bottom, or tap **•••** for size, opacity, lock and recent words. **−** collapses the panel. The square stops listening. Tap the notification to reopen Lantern.
-5. Stop in the app, panel or notification. Locking the phone, removing the task or ending Android sharing also stops capture. After one hour, keep listening explicitly or Lantern stops after another minute.
+5. Stop in the app, panel or notification. Locking the phone, removing the task or ending Android sharing also stops capture.
+
+### Long movies and pauses
+
+- During playback, Lantern asks **Still watching?** every hour. Tap **Keep listening** within one minute to start a fresh hour. This keeps the models warm and the last three captions available. Autoplay cannot answer for you.
+- After ten seconds without an audio signal, Lantern stops sending silent audio to the decoder and discards pending audio. After a minute of silence it releases the speech and translation models. Audio capture stays open so playback can resume without a new sharing prompt. The first caption can take longer while the models reload.
+- After five minutes without sound, Lantern asks whether to continue. A paused player, blocked capture or a stalled recorder can all cause this. Music and other audible sounds can keep the silence check from triggering. The hourly check still applies.
+- A check-in appears in the app, floating panel and notifications where enabled. If you do nothing for one minute, Lantern ends the session, releases capture and clears the captions. Starting again requires fresh sharing approval for device audio.
 
 ### Watching on a plane or with a weak signal
 
@@ -21,7 +28,7 @@ Lantern can caption its first video offline. The APK includes speech recognition
 
 1. Download the movie in your player before leaving. Try the actual download in airplane mode with Wi-Fi off and the headphones you plan to use. Some players need to renew download access or restrict audio sharing.
 2. Start **Device audio** and approve Android’s sharing prompt. Play a scene with dialogue and check that captions appear. If the player blocks sharing, use its own subtitles or try a permitted local video in a compatible player.
-3. For a long movie, respond to the hourly **Keep listening** prompt within a minute. If a stream stalls, Lantern needs the player to deliver speech again before it can caption the next line.
+3. Respond to **Keep listening** within a minute during long movies or playback stalls. A stream that stalls for five minutes can trigger the silence check.
 
 ### When captions are missing
 
@@ -57,8 +64,9 @@ All runtime code lives in `app/src/main/java/app/lantern`.
 
 | Start here | Responsibility |
 | --- | --- |
-| MainActivity, CaptionService, CheckIn | Consent, one foreground session, Stop, projection revocation, notifications, hourly timeout |
-| AudioReader, AudioBacklog, SpeechFrames | 16 kHz capture, 4.8-second queue, silence detection and phrase cuts. On overflow retain the newest 800 ms, discard stale results and reset both recognition and dialogue context |
+| MainActivity, CaptionService, CheckIn | Consent, one foreground session, Stop, projection revocation, notifications, hourly and silence deadlines |
+| AudioReader, AudioActivity, AudioBacklog | 16 kHz capture, silence detection and a 4.8-second queue. On overflow retain the newest 800 ms and discard stale results |
+| CaptionDecoder, SpeechFrames | Single-worker model ownership, idle unload, phrase boundaries and resets of recognition and dialogue context after gaps |
 | SpeechPace, SpeechTempo | Estimate cadence per phrase, adjust pauses and short-reply hints, and prepare Whisper input with a quiet lead for short phrases or expansion for fast speech |
 | Speech | Whisper Small detects language per phrase and transcribes Korean. X-ASR decodes English and Mandarin with a fallback to the first pass |
 | Study, Dialogue, KoreanDialogue | Mandarin retains source words and gains English. English and Korean use whole-phrase rules or offline translation. The Korean model route uses English as a bridge |

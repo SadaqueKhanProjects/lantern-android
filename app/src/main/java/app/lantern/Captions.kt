@@ -9,7 +9,7 @@ data class UiState(
     val status: String = "",
     val lines: List<Caption> = emptyList(),
     val mic: Boolean = false,
-    val checkIn: Boolean = false,
+    val checkIn: CheckInPrompt? = null,
     val floating: Boolean = false,
     val error: String? = null,
     // A fourth identical sentence still evicts the first one, even in a StateFlow.

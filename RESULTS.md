@@ -21,6 +21,20 @@ Lantern 0.1.0 engine, Galaxy Z Fold (ARM64, Android 17), compared with Lantern f
 - Processing 839.35 seconds of audio took 289 seconds in total including the study step. Per-clip median was 1.19 seconds, 95th percentile 3.30 seconds. In 191/192 cases processing took less than the clip duration. This feeds prerecorded buffers directly to the engine. Live captions additionally wait for a phrase boundary. Sustained heat, other apps and speech without pauses can increase delay.
 - Desktop and Android have different engines. This comparison only scores source recognition. It cannot establish translation parity or accuracy on a particular series, accent, music bed or stream.
 
+### Long sessions and paused playback
+
+On the Android 17 Fold, a temporary instrumentation test fed the bundled bilingual sample through the production decoder nine times. Each cycle played the sample three times, advanced the silence clock by a minute, invalidated the queue and unloaded the models. The test sampled Android process proportional set size (PSS) immediately before unloading and 1.5 seconds afterwards. It did not force garbage collection.
+
+| Cycle | Loaded (MiB) | After unload (MiB) | Reduction (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 | 1,104 | 143 | 961 |
+| 2 | 1,114 | 147 | 967 |
+| 3 | 1,110 | 147 | 964 |
+
+The median paired reduction was **964 MiB**. The Fold also passed a separate unload and resume test with the same sequence of English and Mandarin language labels and nonempty study output. These tests used the full offline models without opening a recorder. They do not establish battery life, thermal behaviour, sustained memory use or the actual delay after a player resumes.
+
+JVM tests advanced a monotonic clock through 12 hourly confirmations, a missed check-in, five minutes of silence, stalled input and resumed playback. The ordinary device suite includes the bilingual resume test in `SpeechDeviceTest`. The memory figures above come from a separate development run.
+
 ### Short phrases and Korean dialogue on the Fold
 
 On the Android 17 Galaxy Z Fold, we compared the previous automatic build (`888193f`) with the revised decoder using identical audio. The original synthetic video has 60 lines. Two additional videos use seven synthetic voices and 30 different lines in total. Each speed repeats the same material. The scoring rules for the new videos were fixed before the first comparison. We adjusted the duration limits during testing, so these are development results.

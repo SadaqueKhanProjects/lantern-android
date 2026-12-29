@@ -38,6 +38,19 @@ class AudioBacklogTest {
         }
     }
 
+    @Test fun silenceDiscardsQueuedAudioAndInvalidatesWorkAlreadyInFlight() {
+        send(0)
+        val inFlight = checkNotNull(queue.poll())
+        send(1)
+        queue.breakStream()
+        assertFalse(queue.isCurrent(inFlight.index))
+        send(2)
+        val resumed = checkNotNull(queue.poll())
+        assertTrue(resumed.index > inFlight.index + 1)
+        assertTrue(queue.isCurrent(resumed.index))
+        assertEquals(2f, resumed.samples.single(), 0f)
+    }
+
     @Test fun repeatedOverloadAdvancesTheCutoffAgain() {
         repeat(112) { send(it) }
         assertFalse(queue.isCurrent(100))

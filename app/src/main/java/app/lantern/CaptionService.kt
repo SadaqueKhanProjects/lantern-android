@@ -62,7 +62,7 @@ class CaptionService : Service() {
                     check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                     val type = if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                         else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                    startForeground(1, notification(false), type)
+                    startForeground(1, notification(), type)
                     if (!mic) {
                         val grant = checkNotNull(intent.getParcelableExtra<Intent>("grant"))
                         val manager = getSystemService(MediaProjectionManager::class.java)
@@ -97,12 +97,13 @@ class CaptionService : Service() {
         fun deliver(action: () -> Unit) {
             main.post { if (reader === current) action() }
         }
-        current = AudioReader(applicationContext, capture,
+        val check = CheckIn(SystemClock.elapsedRealtime())
+        current = AudioReader(applicationContext, capture, check,
             { status -> deliver { update(state.copy(status = status)) } },
             { index, line -> deliver { if (current.isCurrent(index)) update(state.append(line)) } },
             { error -> deliver { end(error) } })
         reader = current
-        timer = CheckIn(SystemClock.elapsedRealtime())
+        timer = check
         current.start()
         tick.run()
     }
@@ -154,31 +155,34 @@ class CaptionService : Service() {
     private val tick = object : Runnable {
         @SuppressLint("MissingPermission")
         override fun run() {
-            when (timer?.state(SystemClock.elapsedRealtime()) ?: return) {
-                CheckIn.State.STOP -> return end()
-                CheckIn.State.ASK -> if (!state.checkIn) {
-                    controls?.ask() ?: return
-                    update(state.copy(checkIn = true))
-                    if (controls == null) return
-                    if (notifications.areNotificationsEnabled()) notifications.notify(2, notification(true))
-                }
-                CheckIn.State.LISTEN -> Unit
+            val started = SystemClock.uptimeMillis()
+            val next = timer?.next(SystemClock.elapsedRealtime()) ?: return
+            if (next.expired) return end()
+            if (next.prompt != null && state.checkIn == null) {
+                controls?.ask() ?: return
+                update(state.copy(checkIn = next.prompt))
+                if (controls == null) return
+                if (notifications.areNotificationsEnabled()) notifications.notify(2, notification(next.prompt))
             }
-            main.postDelayed(this, 1000L)
+            // Sound may push the silence deadline later, never earlier. Recheck at
+            // the earliest possible transition rather than waking once per second.
+            main.postAtTime(this, started + next.delayMs)
         }
     }
 
     internal fun keepListening(promptId: String?) {
         val now = SystemClock.elapsedRealtime()
         val check = timer ?: return
-        if (check.state(now) == CheckIn.State.STOP) return end()
+        if (check.next(now).expired) return end()
         if (controls?.consumePrompt(promptId) != true) return
         check.keepListening(now)
         notifications.cancel(2)
-        update(state.copy(checkIn = false))
+        update(state.copy(checkIn = null))
+        main.removeCallbacks(tick)
+        tick.run()
     }
 
-    private fun notification(prompt: Boolean): Notification {
+    private fun notification(prompt: CheckInPrompt? = null): Notification {
         val current = checkNotNull(controls)
         // Intent extras alone do not distinguish PendingIntents.
         fun control(command: String, id: String): PendingIntent = PendingIntent.getService(
@@ -187,14 +191,14 @@ class CaptionService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val source = if (state.mic) "microphone" else "device audio"
-        return Notification.Builder(this, if (prompt) "check" else "listening")
+        return Notification.Builder(this, if (prompt != null) "check" else "listening")
             .setSmallIcon(R.drawable.lantern)
-            .setContentTitle(if (prompt) "Still watching?" else "Lantern · $source")
-            .setContentText(if (prompt) "Listening will stop in one minute." else "Tap to return to captions")
+            .setContentTitle(prompt?.title ?: "Lantern · $source")
+            .setContentText(if (prompt != null) "Listening will stop in one minute." else "Tap to return to captions")
             .setContentIntent(open)
             .setOngoing(true)
             .apply {
-                if (prompt) addAction(Notification.Action.Builder(null, "Keep listening",
+                if (prompt != null) addAction(Notification.Action.Builder(null, "Keep listening",
                     control(CONTINUE, checkNotNull(current.promptId))).build())
                 if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }

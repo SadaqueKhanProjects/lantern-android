@@ -26,7 +26,7 @@ internal enum class PanelChange { KEEP, BODY, FULL }
 /** A repeated sentence is a new occurrence even when all its words compare equal. */
 internal fun UiState.panelChange(next: UiState, held: Caption?, collapsed: Boolean, options: Boolean): PanelChange {
     if (!floating || checkIn != next.checkIn || mic != next.mic) return PanelChange.FULL
-    if (checkIn || collapsed) return PanelChange.KEEP
+    if (checkIn != null || collapsed) return PanelChange.KEEP
     // The options row depends on the number and position of earlier captions.
     if (options && lines !== next.lines) return PanelChange.FULL
     val before = held ?: lines.lastOrNull()
@@ -131,7 +131,7 @@ class FloatingPanel(
             replaceBody(line)
             return
         }
-        if (state.checkIn) {
+        if (state.checkIn != null) {
             collapsed = false
             options = false
             locked = false
@@ -193,8 +193,9 @@ class FloatingPanel(
                 setPadding(dp(10), dp(4), dp(10), dp(6))
             }
             when {
-                state.checkIn -> {
-                    body.addView(label("Still watching?", 17, white, true))
+                state.checkIn != null -> {
+                    body.addView(label(checkNotNull(state.checkIn).title, 16, white, true))
+                    body.addView(label("Stops in one minute", 13, soft))
                     body.addView(action("Keep listening") { onContinue() }.apply {
                         background = rounded(selected)
                     }, -1, dp(44))
@@ -242,7 +243,7 @@ class FloatingPanel(
         gripLabel = grip
         return LinearLayout(ui).apply {
             addView(grip, LinearLayout.LayoutParams(0, -1, 1f))
-            if (!state.checkIn) {
+            if (state.checkIn == null) {
                 if (!collapsed) {
                     addView(action("•••", "Panel options") {
                         options = !options
@@ -377,12 +378,12 @@ class FloatingPanel(
         }
         val width = minOf(w, when {
             collapsed -> dp(198)
-            state.checkIn -> dp(340)
+            state.checkIn != null -> dp(340)
             else -> max(dp(270), (w * listOf(.6f, .8f, 1f)[preset]).roundToInt())
         })
         val height = minOf(h, when {
             collapsed -> dp(42)
-            state.checkIn -> dp(145)
+            state.checkIn != null -> dp(158)
             else -> dp(listOf(128, 166, 244)[preset] + (if (options) 40 else 0) - (if (locked) 42 else 0))
         })
         xRange = w - width

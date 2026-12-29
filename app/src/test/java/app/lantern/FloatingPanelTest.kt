@@ -27,10 +27,10 @@ class FloatingPanelTest {
     }
 
     @Test fun theHourlyPromptOverridesMinimisationAndRemainsTouchableAcrossArrivals() {
-        val prompt = live.copy(checkIn = true)
+        val prompt = live.copy(checkIn = CheckInPrompt.HOURLY)
         val next = prompt.append(line.copy())
         assertEquals(PanelChange.FULL, live.panelChange(prompt, null, true, false))
         assertEquals(PanelChange.KEEP, prompt.panelChange(next, null, false, false))
-        assertEquals(PanelChange.FULL, next.panelChange(next.copy(checkIn = false), null, false, false))
+        assertEquals(PanelChange.FULL, next.panelChange(next.copy(checkIn = null), null, false, false))
     }
 }

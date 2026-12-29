@@ -9,12 +9,11 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.os.Process
-import java.util.concurrent.locks.LockSupport
 import android.os.SystemClock
 import java.io.Closeable
 import java.util.concurrent.Executors
+import java.util.concurrent.locks.LockSupport
 import kotlin.concurrent.thread
-import kotlin.math.abs
 
 /**
  * Capture and inference have different deadlines. Keep the reader off the native
@@ -24,11 +23,13 @@ import kotlin.math.abs
 internal class AudioReader(
     private val app: Context,
     private val projection: MediaProjection?,
+    checkIn: CheckIn,
     private val onStatus: (String) -> Unit,
     private val onLine: (Long, Caption) -> Unit,
     private val onError: (String) -> Unit
 ) : Closeable {
     private val queue = AudioBacklog()
+    private val activity = AudioActivity(SystemClock.elapsedRealtime(), checkIn)
     @Volatile private var stopped = false
 
     fun start() {
@@ -36,8 +37,12 @@ internal class AudioReader(
         inference.execute {
             if (stopped) return@execute
             try {
-                Speech(app.assets).use { speech ->
-                    Study(app).use { study -> decode(speech, study) }
+                CaptionDecoder(app, ::isCurrent, onLine).use { decoder ->
+                    while (!stopped) {
+                        val frame = queue.poll()
+                        if (frame != null) decoder.accept(frame)
+                        else if (activity.releaseModels(SystemClock.elapsedRealtime())) decoder.unload()
+                    }
                 }
             } catch (_: Exception) {
                 if (!stopped) onError("Couldn’t process speech. Close other apps and try again.")
@@ -83,8 +88,6 @@ internal class AudioReader(
     private fun read(input: AudioRecord) {
         val chunk = ShortArray(SpeechFrames.RATE * 80 / 1000)
         var filled = 0
-        var lastSignal = SystemClock.elapsedRealtime()
-        var quiet = false
         input.startRecording()
         check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING)
         onStatus("Listening for dialogue…")
@@ -92,25 +95,29 @@ internal class AudioReader(
             while (!stopped) {
                 val n = input.read(chunk, filled, chunk.size - filled, AudioRecord.READ_NON_BLOCKING)
                 if (stopped) return
-                // Never leave a stalled audio driver holding the mic after Stop.
-                if (n == 0) {
-                    LockSupport.parkNanos(20_000_000L)
-                    continue
-                }
-                check(n > 0)
+                check(n >= 0)
                 filled += n
-                if (filled < chunk.size) continue
-                filled = 0
-                val now = SystemClock.elapsedRealtime()
-                if (chunk.any { abs(it.toInt()) > 24 }) lastSignal = now
-                if (quiet != (now - lastSignal >= 10_000L)) {
-                    quiet = !quiet
+                val full = filled == chunk.size
+                if (n > 0 && !full) continue
+                if (full) filled = 0
+                val wasQuiet = activity.quiet
+                val forward = activity.accept(SystemClock.elapsedRealtime(), if (full) chunk else null)
+                if (activity.quiet != wasQuiet) {
+                    if (activity.quiet) {
+                        queue.breakStream()
+                        chunk.fill(0)
+                        filled = 0
+                    }
                     onStatus(when {
-                        !quiet -> "Listening"
+                        !activity.quiet -> "Listening"
                         projection != null -> "No sound yet. Check playback. Some players prevent audio sharing."
                         else -> "No sound yet. Check your microphone and speaker volume."
                     })
                 }
+                // During silence poll once per block. Nonblocking reads also let
+                // Stop release a stalled recorder without waiting for more input.
+                if (n == 0) LockSupport.parkNanos(if (activity.quiet) 80_000_000L else 20_000_000L)
+                if (!forward) continue
                 if (queue.offer(FloatArray(chunk.size) { chunk[it] / 32768f })) {
                     onStatus("Catching up with playback…")
                 }
@@ -122,25 +129,6 @@ internal class AudioReader(
     }
 
     fun isCurrent(index: Long) = !stopped && queue.isCurrent(index)
-
-    private fun decode(speech: Speech, study: Study) {
-        var expected = 0L
-        while (!stopped) {
-            val frame = queue.poll() ?: continue
-            if (!isCurrent(frame.index)) continue
-            if (frame.index != expected) {
-                speech.reset()
-                study.reset()
-            }
-            expected = frame.index + 1
-            speech.accept(frame.samples) { source, english, language ->
-                if (isCurrent(frame.index)) {
-                    val line = study.render(source, english, language)
-                    if (isCurrent(frame.index)) onLine(frame.index, line)
-                }
-            }
-        }
-    }
 
     override fun close() {
         stopped = true
