@@ -43,3 +43,14 @@ After stopping Lantern, remove the disposable player.
 ```sh
 adb -s "$SERIAL" uninstall test.lantern.player
 ```
+
+## Optional player clock
+
+Add `--ez timing true` to either launch command to emit a pair of numbers every 200 ms while the synthetic clip plays. The first number is Android elapsed realtime in milliseconds and the second is media position in milliseconds. Only this disposable player emits clock events. Timing is off by default.
+
+```sh
+pid=$(adb -s "$SERIAL" shell pidof test.lantern.player)
+adb -s "$SERIAL" logcat -b main -v raw --pid="$pid" -s LanternFixture:I
+```
+
+For each uninterrupted stretch of normal playback, estimate the origin by taking the median of elapsed time minus media position. Start a new stretch after a seek, loop or pause. Add each reference speech end to that origin and compare it with the first matching caption observed on screen. Player position is an estimate. Record misses separately and keep the player clock distinct from the direct audio replay in RESULTS.md.

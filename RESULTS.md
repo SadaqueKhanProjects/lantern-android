@@ -74,6 +74,21 @@ Add `-e checks true` alongside `-e benchmark true`. Each `concepts` record conta
 
 Use independent sentences for this test. The checks can miss valid paraphrases or accept a sentence with the wrong intent. Review naturalness, polarity, contextual replies, pronunciation and dictionary senses separately. Playback latency needs a real player and a visible caption.
 
+### Timed synthetic UI replay
+
+For a repeatable timing check without an audio grant, use the opt-in build above. Put one synthetic mono 16 kHz signed 16-bit little-endian clip at `generated/eval/paced.pcm`. Use a whole number of 80 ms blocks and leave silence after the last word. Keep a separate cue sheet of speech boundaries. Run on an unlocked test display with Lantern in front.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -r -e paced true -e loops 2 \
+  -e class app.lantern.PacedCaptionTest io.github.lanterncaptions.android.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The first loop includes startup. The next loop uses the same decoder. The test feeds synthetic audio into the queue and displays captions in the Compose panel. A `line` event gives the sequence number, triggering block end, decoder acceptance, recognition completion, study completion and detected language. A `frame` event pairs the sequence with the frame commit. All times use elapsed milliseconds from the same origin. Match against the reference by audio position, count unmatched lines and gaps, and subtract the cue end from the corresponding committed frame. A frame commit estimates submission to the display. It excludes player capture and cannot confirm physical visibility or word accuracy.
+
+### Model startup and recovery
+
+Run the ordinary instrumentation APK with `-e studyStartup true -e class app.lantern.StudyStartupTest`. This uses only temporary test model copies. For each route `studyUs` reports four render times in microseconds, starting with an empty directory, followed by an immediate repeat, a fresh session over existing files and another session repairing a same-length damaged copy. Construction and teardown are excluded. The test verifies equal outputs and removes its scratch directory.
+
 ## Device checks
 
 - Android 17 on the Fold ran the native speech and machine translation tests, local model replay and silence rejection without opening the microphone or changing the foreground.

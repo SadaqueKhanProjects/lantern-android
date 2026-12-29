@@ -6,6 +6,8 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -19,12 +21,18 @@ public final class MainActivity extends Activity {
     private TextView clock;
     private boolean paused;
     private boolean visible;
+    private boolean timing;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!visible) return;
+            int position = Math.max(0, video.getCurrentPosition());
+            if (timing && video.isPlaying()) {
+                // Only this separate fixture app emits a clock. Never include the media or its name.
+                Log.i("LanternFixture", SystemClock.elapsedRealtime() + "," + position);
+            }
             clock.setText(String.format(Locale.ROOT, "%s · %.1f s · Tap to restart",
-                    paused ? "Paused" : "Fixture", Math.max(0, video.getCurrentPosition()) / 1000f));
+                    paused ? "Paused" : "Fixture", position / 1000f));
             clock.postDelayed(this, 200);
         }
     };
@@ -43,6 +51,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         boolean blocked = getIntent().getBooleanExtra("block", false);
+        timing = getIntent().getBooleanExtra("timing", false);
         LinearLayout frame = new LinearLayout(this);
         frame.setOrientation(LinearLayout.VERTICAL);
         frame.setBackgroundColor(Color.rgb(14, 28, 36));
