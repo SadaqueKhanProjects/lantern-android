@@ -1,3 +1,70 @@
 # Lantern for Android
 
-Learn Mandarin with on-device captions while watching videos.
+Live Mandarin study captions alongside videos. Lantern detects English, Korean or Mandarin speech, shows simplified Chinese with tone-marked pinyin, and explains the words you tap. The player stays in its own app.
+
+**[Download the signed Android app](https://github.com/SadaqueKhanProjects/lantern-android/releases/latest)** · [Measured results and limitations](RESULTS.md) · [Playback test](tests/player/README.md)
+
+The first preview targets ARM64 phones running Android 11 or newer. Use a recent phone with room for a large offline model pack. The app has no internet permission, account, ads, subscription or paid inference service. Installing and updating use your normal internet connection. No Play Store account is required.
+
+## Watch a video
+
+1. Download the APK from Releases and open it on the phone. If Android asks, allow this installation from the browser or file manager you used. Verify the package against the adjacent SHA-256 file before installing. Update with an APK signed by the same key.
+2. Choose **Device audio** and tap **Start listening**. Android labels the audio permission as microphone access even for playback capture. Accept audio sharing for the current session and notifications for the Stop control. Screen sharing is Android’s consent mechanism. Lantern never requests video frames, creates a display or saves a recording.
+3. Play content in the other app. For split screen, put your player above Lantern using Android Recents, or use them side by side when unfolded. On wider windows a dictionary appears on the left. Tap a word to hold the line and see its meaning. Use the arrows to revisit a caption or **Back to live** to catch up.
+4. For full-screen viewing, tap **Float captions** and allow Lantern to appear on top. Drag the language label, tap it to move between top and bottom, or tap **•••** for size, opacity, lock and recent words. **−** collapses the panel. The square stops listening. Tap the notification to reopen Lantern.
+5. Stop in the app, panel or notification. Locking the phone, removing the task or ending Android sharing also stops capture. After one hour, keep listening explicitly or Lantern stops after another minute.
+
+### When captions are missing
+
+- [Android playback capture](https://developer.android.com/media/platform/av-capture) depends on the source app, audio usage, user profile and individual player. It can deliver silence even when the video is audible. Try an ordinary spoken clip first. Protected services can also hide floating windows or restrict split screen. Lantern cannot override these policies.
+- If you have permission to listen to the surrounding audio, stop, choose **Microphone** and start again with the video on speakers. This is a separate, visible choice. It can hear nearby conversations. Headphones work best with allowed device audio.
+- Playback capture may include other eligible media in the same profile. Pause unrelated audio. For privacy, only the latest three captions are available in memory during a session. No transcript, audio, screenshots or viewer data are saved. Only language model files and panel layout preferences are written by Lantern.
+- The first caption for each language can take longer while the model loads. The decoder waits for a short pause or a bounded phrase. If the phone falls behind, it drops stale audio and clears context. Short interjections, overlapping speakers, noise and accents can cause language or translation mistakes. Pinyin and definitions can reflect a different sense of an ambiguous word.
+
+## Develop
+
+Use JDK 21, Python 3.11+, curl, Android SDK platform 37.0, Build Tools 36.0.0 and platform-tools. Set ANDROID_HOME or local.properties for the SDK. The first build needs internet to retrieve pinned dependencies. Run from the project root.
+
+```sh
+python3 scripts/check.py
+python3 scripts/test_release.py
+python3 scripts/speech.py
+python3 scripts/study.py
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+```
+
+Use an unlocked ARM64 test device, set SERIAL to its adb identifier, then run the tests. The opt-in replay in [RESULTS.md](RESULTS.md) requires local inputs.
+
+```sh
+adb -s "$SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "$SERIAL" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s "$SERIAL" shell am instrument -w io.github.lanterncaptions.android.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+## Code map
+
+All runtime code lives in `app/src/main/java/app/lantern`.
+
+| Start here | Responsibility |
+| --- | --- |
+| MainActivity, CaptionService, CheckIn | Consent, one foreground session, Stop, projection revocation, notifications, hourly timeout |
+| AudioReader, SpeechFrames | 16 kHz PCM capture, 4.8-second bounded queue, silence detection and phrase cuts |
+| Speech | Whisper Small detects language per phrase and transcribes Korean. X-ASR decodes English and Mandarin with a fallback to the first pass |
+| Study, Dialogue | Mandarin retains source words and gains English. English uses whole-phrase rules or translation. Korean uses English as a bridge |
+| Lexicon | Weighted segmentation, word sense hints, tone marks and fallback readings |
+| Captions, LanternScreen, CaptionPanel, FloatingPanel | Immutable in-memory state and the two adaptive views |
+
+The Python preparation scripts check hashes and generate local assets. No external service runs alongside the app. The independent [desktop app](https://github.com/SadaqueKhanProjects/lantern-captions) supplies a pinned snapshot of conversation examples during preparation.
+
+## Releases
+
+CI runs offline-policy and release checks, JVM tests, lint and debug assembly on pull requests. GitHub’s standard Linux runner compiles the instrumentation suite. A physical phone or ARM64 emulator runs the device checks separately. No hosted test farm, paid runner, build cache or persistent build artifact is required.
+
+1. Increment the semantic version and Android version code in version.properties. Update RELEASE.md. Merge only a green PR after review and local device testing.
+2. On a clean updated main branch, prepare the models as above, then run `./gradlew assembleRelease` and `python3 scripts/release.py --check`. Only the release owner has the local PKCS12 key under .signing/ with alias lantern and a separately protected password file. Keep an encrypted backup outside the project. signing.sha256 contains only the public certificate fingerprint.
+3. Set GH_TOKEN through your local credential manager with repository release and workflow permissions. Run `python3 scripts/release.py --dispatch`. This stages the signed APK and checksum, then requests the Publish Android workflow. Omit --dispatch to stage for manual review and run that workflow later with the draft ID.
+4. The workflow verifies the current merged tree, successful PR checks, signed APK identity, build revision, permissions, draft and digests before publishing the version tag. Existing release tags are never overwritten. The key stays off GitHub.
+
+## Third-party material
+
+See the notices inside the APK under assets/speech/licenses and assets/study. [Speech preparation](scripts/speech.py) and [study preparation](scripts/study.py) include upstream locations, license details, checksums and transformation steps. Speech uses sherpa-onnx, ONNX Runtime, Silero, Whisper and X-ASR. Translation uses Foxlet, Bergamot and Firefox Translations. Word segmentation uses Jieba frequencies. The adapted [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) dictionary by its contributors is separately licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It uses simplified headwords, shortened glosses, tone marks and segmentation weights.
