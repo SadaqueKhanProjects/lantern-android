@@ -72,8 +72,7 @@ class CaptionService : Service() {
                             override fun onStop() { if (capture === token) end() }
                         }, main)
                     }
-                    val speed = if (mic) 100 else PlaybackSpeed.validated(intent.getIntExtra(PLAYER_SPEED, 100))
-                    listen(speed)
+                    listen()
                 } catch (_: Exception) {
                     end("Couldn’t start audio. Check Lantern permissions and try again.")
                 }
@@ -91,7 +90,7 @@ class CaptionService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun listen(speed: Int) {
+    private fun listen() {
         // A finished native operation may outlive its session. Drop late callbacks
         // instead of leaking the previous video's words into a fresh session.
         lateinit var current: AudioReader
@@ -101,8 +100,7 @@ class CaptionService : Service() {
         current = AudioReader(applicationContext, capture,
             { status -> deliver { update(state.copy(status = status)) } },
             { index, line -> deliver { if (current.isCurrent(index)) update(state.append(line)) } },
-            { error -> deliver { end(error) } },
-            playbackSpeed = speed)
+            { error -> deliver { end(error) } })
         reader = current
         timer = CheckIn(SystemClock.elapsedRealtime())
         current.start()
@@ -236,7 +234,6 @@ class CaptionService : Service() {
     companion object {
         const val MIC = "lantern.mic"
         const val PLAYBACK = "lantern.playback"
-        internal const val PLAYER_SPEED = "lantern.playerSpeed"
         private const val STOP = "lantern.stop"
         private const val CONTINUE = "lantern.continue"
     }

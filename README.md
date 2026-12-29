@@ -9,7 +9,7 @@ The first preview targets ARM64 phones running Android 11 or newer. Use a recent
 ## Watch a video
 
 1. Download the APK from Releases and open it on the phone. If Android asks, allow this installation from the browser or file manager you used. Verify the package against the adjacent SHA-256 file before installing. Update with an APK signed by the same key.
-2. Choose **Device audio**. In builds with **Player speed**, match it to your video app (0.75× to 2×) before tapping **Start listening**. Leave it at 1× for normal playback. Lantern cannot change the other app’s speed. Stop and start a new session to change the setting. Each new session starts at 1×. Microphone mode always uses normal timing.
+2. Choose **Device audio** and tap **Start listening**. Change playback speed in the video app whenever you like. Lantern estimates the pace of each spoken phrase locally, so you can keep the same session running. It never reads or changes the player’s speed setting.
    Android labels the audio permission as microphone access even for playback capture. Accept audio sharing for the current session and notifications for the Stop control. Screen sharing is Android’s consent mechanism. Lantern never requests video frames, creates a display or saves a recording.
 3. Play content in the other app. For split screen, put your player above Lantern using Android Recents, or use them side by side when unfolded. On wider windows a dictionary appears on the left. Tap a word to hold the line and see its meaning. Use the arrows to revisit a caption or **Back to live** to catch up.
 4. For full-screen viewing, tap **Float captions** and allow Lantern to appear on top. Drag the language label, tap it to move between top and bottom, or tap **•••** for size, opacity, lock and recent words. **−** collapses the panel. The square stops listening. Tap the notification to reopen Lantern.
@@ -59,7 +59,7 @@ All runtime code lives in `app/src/main/java/app/lantern`.
 | --- | --- |
 | MainActivity, CaptionService, CheckIn | Consent, one foreground session, Stop, projection revocation, notifications, hourly timeout |
 | AudioReader, AudioBacklog, SpeechFrames | 16 kHz capture, 4.8-second queue, silence detection and phrase cuts. On overflow retain the newest 800 ms, discard stale results and reset both recognition and dialogue context |
-| PlaybackSpeed, SpeechTempo | Session timing, reply length and bounded pitch-preserving expansion for the multilingual decoder |
+| SpeechPace, SpeechTempo | Estimate cadence per phrase, adjust pauses and short-reply hints, and expand fast speech for Whisper within the decoder limit |
 | Speech | Whisper Small detects language per phrase and transcribes Korean. X-ASR decodes English and Mandarin with a fallback to the first pass |
 | Study, Dialogue | Mandarin retains source words and gains English. English uses whole-phrase rules or translation. Korean uses English as a bridge |
 | Lexicon | Weighted segmentation, word sense hints, tone marks and fallback readings |

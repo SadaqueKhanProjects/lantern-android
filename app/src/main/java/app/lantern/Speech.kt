@@ -15,8 +15,7 @@ import com.k2fsa.sherpa.onnx.VadModelConfig
 import java.io.Closeable
 
 /** Create, use and close on one background worker. No recording or file storage. */
-class Speech(private val assets: AssetManager, playbackSpeed: Int = 100) : Closeable {
-    private val speed = PlaybackSpeed.validated(playbackSpeed)
+class Speech(private val assets: AssetManager) : Closeable {
     private val detector = Vad(
         assets, VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(model = "speech/silero_vad.onnx"),
@@ -24,7 +23,7 @@ class Speech(private val assets: AssetManager, playbackSpeed: Int = 100) : Close
             numThreads = 1,
         )
     )
-    private val frames = SpeechFrames(speed == 75, detector::compute)
+    private val frames = SpeechFrames(detector::compute)
     private val whisper = lazy {
         OfflineRecognizer(
             assets, OfflineRecognizerConfig(
@@ -69,7 +68,7 @@ class Speech(private val assets: AssetManager, playbackSpeed: Int = 100) : Close
 
     fun accept(samples: FloatArray, emit: (String, String?, String) -> Unit) {
         check(!closed)
-        frames.accept(samples) { audio, adjacent -> recognize(audio, adjacent, emit) }
+        frames.accept(samples) { audio, adjacent, pace -> recognize(audio, adjacent, pace, emit) }
         // Load Whisper on this same worker while the first phrase is still being
         // spoken. Silence and short clicks should never pay the model's startup cost.
         if (!whisper.isInitialized() && frames.hasSpeech()) whisper.value
@@ -77,7 +76,7 @@ class Speech(private val assets: AssetManager, playbackSpeed: Int = 100) : Close
 
     fun finish(emit: (String, String?, String) -> Unit) {
         check(!closed)
-        frames.finish { audio, adjacent -> recognize(audio, adjacent, emit) }
+        frames.finish { audio, adjacent, pace -> recognize(audio, adjacent, pace, emit) }
         reset()
     }
 
@@ -89,15 +88,17 @@ class Speech(private val assets: AssetManager, playbackSpeed: Int = 100) : Close
         previous = null
     }
 
-    private fun recognize(audio: FloatArray, adjacent: Boolean, emit: (String, String?, String) -> Unit) {
+    private fun recognize(
+        audio: FloatArray, adjacent: Boolean, pace: SpeechPace, emit: (String, String?, String) -> Unit
+    ) {
         // Keep X-ASR on the original samples. Expanding its input cost English words.
-        val normalized = SpeechTempo.expand(audio, PlaybackSpeed.whisperFactor(speed))
+        val normalized = SpeechTempo.expand(audio, pace.whisperFactor)
         val multi = whisper.value
         val stream = multi.createStream()
         val result = try {
             // Only carry the language of a nearby reply when there is too little
             // speech to identify a fresh language. Never prompt with prior words.
-            val hint = previous?.takeIf { adjacent && PlaybackSpeed.shortReply(audio.size, speed) && it != "en" }
+            val hint = previous?.takeIf { adjacent && pace.shortReply(audio.size) && it != "en" }
             if (hint != null) stream.setOption("language", hint)
             else stream.setOption("language_candidates", "en,zh,ko")
             stream.setOption("max_tokens_per_second", "10")

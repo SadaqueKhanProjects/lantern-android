@@ -4,7 +4,6 @@ import kotlin.math.abs
 
 /** Variable-size PCM in, bounded speech phrases out. One owner on the decoding thread. */
 internal class SpeechFrames(
-    private val slow: Boolean = false,
     private val probability: (FloatArray) -> Float
 ) {
     companion object {
@@ -23,10 +22,11 @@ internal class SpeechFrames(
     private val power = FloatArray(LIMIT)
     private var count = 0
     private var quiet = 0
+    private var pausePace: SpeechPace? = null
     private var peak = 0f
     private var idle = 0
 
-    fun accept(samples: FloatArray, emit: (FloatArray, Boolean) -> Unit) {
+    fun accept(samples: FloatArray, emit: (FloatArray, Boolean, SpeechPace) -> Unit) {
         var offset = 0
         while (offset < samples.size) {
             val n = minOf(FRAME - used, samples.size - offset)
@@ -41,7 +41,7 @@ internal class SpeechFrames(
     }
 
     // An abrupt end can leave part of the last syllable in the input buffer.
-    fun finish(emit: (FloatArray, Boolean) -> Unit) {
+    fun finish(emit: (FloatArray, Boolean, SpeechPace) -> Unit) {
         if (used > 0) {
             pending.fill(0f, used)
             frame(emit)
@@ -56,11 +56,12 @@ internal class SpeechFrames(
         count = 0
         quiet = 0
         idle = 0
+        pausePace = null
         peak = 0f
         used = 0
     }
 
-    private fun frame(emit: (FloatArray, Boolean) -> Unit) {
+    private fun frame(emit: (FloatArray, Boolean, SpeechPace) -> Unit) {
         pending.copyInto(audio, count * FRAME)
         // Measure pauses on raw playback. Apply limited gain only to the VAD input,
         // with slow decay to avoid amplifying room noise between syllables.
@@ -78,6 +79,7 @@ internal class SpeechFrames(
         val speech = probability(pending) >= 0.45f
         voiced[count++] = speech
         quiet = if (speech) 0 else quiet + 1
+        if (speech) pausePace = null
 
         // Match Lantern desktop's hesitation, quiet-cut and sustained-speech limits.
         when {
@@ -85,7 +87,12 @@ internal class SpeechFrames(
                 idle = minOf(idle + 1, FIRST_CUT)
                 if (count > LEAD_IN) discard(1)
             }
-            quiet >= pauseFrames() -> cut(count - 3, emit)
+            quiet >= 6 && pauseReady() -> {
+                // Normally reserve three quiet frames as lead-in. At high cadence,
+                // borrow one or two to end earlier without shortening the decoder input.
+                val saved = (SpeechPace.NORMAL.pauseFrames(count - quiet) - quiet).coerceIn(0, 2)
+                cut(count - 3 + saved, emit)
+            }
             count >= LIMIT -> {
                 // A breath is preferable to a fixed cut through a word.
                 val split = (FIRST_CUT until LIMIT).minBy { power[it - 1] + power[it] }
@@ -95,12 +102,10 @@ internal class SpeechFrames(
         }
     }
 
-    // At 0.75× a hesitation lasts about a third longer. Keep the hard limit
-    // on decoder input and the normal playback thresholds unchanged.
-    private fun pauseFrames(): Int = when {
-        slow -> if (count < 59) 13 else 10
-        count < 44 -> 10
-        else -> 7
+    // Estimate once per possible endpoint. A resumed word invalidates the estimate.
+    private fun pauseReady(): Boolean {
+        val pace = pausePace ?: SpeechPace.detect(audio, count * FRAME).also { pausePace = it }
+        return quiet >= pace.pauseFrames(count - quiet)
     }
 
     private fun deepPause(): Boolean {
@@ -115,7 +120,7 @@ internal class SpeechFrames(
 
     private fun hasSpeech(n: Int): Boolean = (0 until n).count { voiced[it] } >= 5
 
-    private fun cut(n: Int, emit: (FloatArray, Boolean) -> Unit) {
+    private fun cut(n: Int, emit: (FloatArray, Boolean, SpeechPace) -> Unit) {
         if (hasSpeech(n)) {
             val phrase = audio.copyOf(n * FRAME)
             val maximum = phrase.maxOf { abs(it) }
@@ -123,7 +128,8 @@ internal class SpeechFrames(
                 val scale = minOf(12f, 0.35f / maximum)
                 for (i in phrase.indices) phrase[i] *= scale
             }
-            emit(phrase, idle < FIRST_CUT)
+            val pace = if (n >= count - quiet) pausePace else null
+            emit(phrase, idle < FIRST_CUT, pace ?: SpeechPace.detect(phrase, phrase.size))
             idle = 0
         }
         discard(n)
@@ -134,6 +140,7 @@ internal class SpeechFrames(
         power.copyInto(power, 0, n, count)
         voiced.copyInto(voiced, 0, n, count)
         count -= n
+        pausePace = null
         quiet = minOf(quiet, count)
     }
 }

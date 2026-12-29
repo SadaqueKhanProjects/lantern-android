@@ -42,7 +42,7 @@ class PacedCaptionTest {
                 host.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 host.setContent {
                     val snapshot = state
-                    LanternScreen(snapshot, { _, _ -> }, {}, {}, {})
+                    LanternScreen(snapshot, {}, {}, {}, {})
                     val sequence = snapshot.sequence
                     DisposableEffect(sequence) {
                         val view = host.window.decorView

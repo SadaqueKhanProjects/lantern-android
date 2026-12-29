@@ -19,7 +19,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +43,7 @@ private val palette = darkColorScheme(
 @Composable
 fun LanternScreen(
     state: UiState,
-    onStart: (mic: Boolean, speed: Int) -> Unit,
+    onStart: (mic: Boolean) -> Unit,
     onStop: () -> Unit,
     onFloat: () -> Unit,
     onContinue: () -> Unit
@@ -209,18 +208,17 @@ private fun Setup(
     state: UiState,
     wide: Boolean,
     height: androidx.compose.ui.unit.Dp,
-    onStart: (Boolean, Int) -> Unit
+    onStart: (Boolean) -> Unit
 ) {
-    // Retain setup choices across rotation while waiting for consent. A new session starts at 1×.
+    // Keep the source selection across rotation while waiting for consent.
     var mic by rememberSaveable { mutableStateOf(state.mic) }
-    var speed by rememberSaveable { mutableIntStateOf(100) }
     val compact = height < 320.dp
     if (wide && height < 300.dp) {
         Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { SourceChoice(mic) { mic = it } }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Start(mic, speed, { speed = it }, onStart)
+                Start(mic, onStart)
                 if (state.error != null) Issue(state.error)
             }
         }
@@ -253,7 +251,7 @@ private fun Setup(
                     fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, color = Secondary
                 )
             }
-            Start(mic, speed, { speed = it }, onStart)
+            Start(mic, onStart)
             if (height >= 440.dp && state.error == null) {
                 Text("English, Korean and Mandarin · No saved audio or transcript",
                     color = Secondary, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
@@ -280,60 +278,9 @@ private fun SourceChoice(mic: Boolean, select: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun Start(mic: Boolean, speed: Int, select: (Int) -> Unit, onStart: (Boolean, Int) -> Unit) {
-    val start: @Composable (Modifier) -> Unit = { modifier ->
-        Button(onClick = { onStart(mic, if (mic) 100 else speed) }, modifier = modifier.heightIn(min = 52.dp),
-            shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(12.dp)) {
-            Text("Start listening", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (mic) {
-            start(Modifier.fillMaxWidth())
-        } else if (maxWidth < 256.dp * LocalDensity.current.fontScale) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                start(Modifier.fillMaxWidth())
-                PlayerSpeed(speed, select)
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                start(Modifier.weight(1f))
-                PlayerSpeed(speed, select)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlayerSpeed(speed: Int, select: (Int) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val label = PlaybackSpeed.label(speed)
-    Box {
-        FilledTonalButton(
-            onClick = { expanded = true },
-            modifier = Modifier.heightIn(min = 52.dp).semantics { contentDescription = "Player speed $label" },
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Highlight, contentColor = Amber),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Player speed", fontSize = 12.sp, lineHeight = 15.sp, color = Secondary)
-                Text("$label ▾", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Text("Match the speed in your video app", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                fontSize = 13.sp, color = Secondary)
-            PlaybackSpeed.rates.forEach { rate ->
-                DropdownMenuItem(
-                    text = { Text(PlaybackSpeed.label(rate), color = if (rate == speed) Amber else Ink) },
-                    onClick = {
-                        select(rate)
-                        expanded = false
-                    },
-                    trailingIcon = { if (rate == speed) Text("✓", color = Amber) }
-                )
-            }
-        }
+private fun Start(mic: Boolean, onStart: (Boolean) -> Unit) {
+    Button(onClick = { onStart(mic) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(12.dp)) {
+        Text("Start listening", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }

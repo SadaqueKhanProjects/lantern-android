@@ -26,8 +26,7 @@ internal class AudioReader(
     private val projection: MediaProjection?,
     private val onStatus: (String) -> Unit,
     private val onLine: (Long, Caption) -> Unit,
-    private val onError: (String) -> Unit,
-    private val playbackSpeed: Int
+    private val onError: (String) -> Unit
 ) : Closeable {
     private val queue = AudioBacklog()
     @Volatile private var stopped = false
@@ -37,7 +36,7 @@ internal class AudioReader(
         inference.execute {
             if (stopped) return@execute
             try {
-                Speech(app.assets, playbackSpeed).use { speech ->
+                Speech(app.assets).use { speech ->
                     Study(app).use { study -> decode(speech, study) }
                 }
             } catch (_: Exception) {

@@ -75,9 +75,7 @@ class BenchmarkTest {
                 }
             }
         } else null
-        val speed = args.getString("playbackSpeed")?.toInt() ?: 100
-        require(speed in PlaybackSpeed.rates)
-        Speech(inst.targetContext.assets, speed).use { speech ->
+        Speech(inst.targetContext.assets).use { speech ->
             Study(inst.targetContext).use { study ->
                 for (row in selected) {
                     val (id, lang, reference) = row.split('\t', limit = 3)

@@ -10,26 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeechTempoTest {
-    @Test fun onlyVeryShortRepliesCanInheritThePreviousLanguage() {
-        for (rate in PlaybackSpeed.rates) {
-            val threshold = (90 * SpeechFrames.RATE + rate - 1) / rate
-            assertTrue(PlaybackSpeed.shortReply(threshold - 1, rate))
-            assertTrue(!PlaybackSpeed.shortReply(threshold, rate))
-        }
-        assertEquals(1f, PlaybackSpeed.whisperFactor(100), 0f)
-        assertEquals(1f, PlaybackSpeed.whisperFactor(125), 0f)
-        assertEquals(1.5f, PlaybackSpeed.whisperFactor(150), 0f)
-        assertEquals(1f, PlaybackSpeed.whisperFactor(175), 0f)
-        assertEquals(2f, PlaybackSpeed.whisperFactor(200), 0f)
-    }
-
-    @Test fun unsupportedRatesFallBackToRegularPlayback() {
-        for (rate in listOf(-1, 0, 99, 201, Int.MAX_VALUE)) assertEquals(100, PlaybackSpeed.validated(rate))
-        for (rate in PlaybackSpeed.rates) assertEquals(rate, PlaybackSpeed.validated(rate))
-        assertEquals("1×", PlaybackSpeed.label(100))
-        assertEquals("1.5×", PlaybackSpeed.label(150))
-    }
-
     @Test fun longPhrasesStayBoundedAndKeepTheLastSyllable() {
         val full = FloatArray(SpeechFrames.MAX_SAMPLES)
         assertSame(full, SpeechTempo.expand(full, 2f))

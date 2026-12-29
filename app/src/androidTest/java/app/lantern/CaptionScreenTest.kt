@@ -50,7 +50,7 @@ class CaptionScreenTest {
                     var ui by remember { mutableStateOf(UiState(active = true, lines = lines)) }
                     TestPane(size.value) {
                         LanternScreen(
-                            state = ui, onStart = { _, _ -> }, onStop = { ui = UiState() },
+                            state = ui, onStart = {}, onStop = { ui = UiState() },
                             onFloat = { ui = ui.copy(floating = !ui.floating) }, onContinue = {}
                         )
                     }
@@ -73,9 +73,9 @@ class CaptionScreenTest {
         }
     }
 
-    @Test fun playerSpeedSurvivesResizeAndAppliesOnlyToOneDeviceAudioSession() {
+    @Test fun startUsesDeviceAudioByDefaultAndMicrophoneOnlyWhenSelected() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val starts = mutableListOf<Pair<Boolean, Int>>()
+            val starts = mutableListOf<Boolean>()
             val size = mutableStateOf(360 to 420)
             scenario.onActivity { host ->
                 host.setContent {
@@ -83,8 +83,8 @@ class CaptionScreenTest {
                     TestPane(size.value) {
                         LanternScreen(
                             state = ui,
-                            onStart = { mic, speed ->
-                                starts.add(mic to speed)
+                            onStart = { mic ->
+                                starts.add(mic)
                                 ui = UiState(active = true, mic = mic)
                             },
                             onStop = { ui = UiState() }, onFloat = {}, onContinue = {}
@@ -92,30 +92,22 @@ class CaptionScreenTest {
                     }
                 }
             }
-            val standard = "Player speed ${PlaybackSpeed.label(100)}"
-            val faster = PlaybackSpeed.rates.first { it > 100 }
-            val label = PlaybackSpeed.label(faster)
             val tallHeading = "What are you listening to?"
-            node(tallHeading)
-            click(standard)
-            click(label)
-            node("Player speed $label")
+            node(tallHeading, absent = "Player speed")
             scenario.onActivity { size.value = 680 to 175 }
-            // Both layouts have Start and speed controls. Wait for the tall pane to be replaced.
-            node("Player speed $label", absent = tallHeading)
+            // Both layouts have Start. Wait for the tall pane to be replaced.
+            node("Start listening", absent = tallHeading)
+            node("Start listening", absent = "Player speed")
             click("Start listening")
             click("Stop listening")
-            node(standard)
+            node("Start listening")
             scenario.onActivity { size.value = 360 to 420 }
             node(tallHeading)
-            click(standard)
-            click(label)
-            node("Player speed $label")
             click("Microphone")
             node("Uses the microphone")
             click("Start listening")
             node("Stop listening")
-            scenario.onActivity { assertEquals(listOf(false to faster, true to 100), starts) }
+            scenario.onActivity { assertEquals(listOf(false, true), starts) }
         }
     }
 
@@ -140,7 +132,7 @@ class CaptionScreenTest {
     }
 
     private fun find(node: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
-        if (node.contentDescription?.toString() == label ||
+        if (node.contentDescription?.toString()?.contains(label) == true ||
             node.text?.toString()?.contains(label) == true) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue

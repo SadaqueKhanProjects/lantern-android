@@ -21,9 +21,32 @@ Lantern 0.1.0 engine, Galaxy Z Fold (ARM64, Android 17), compared with Lantern f
 - Processing 839.35 seconds of audio took 289 seconds in total including the study step. Per-clip median was 1.19 seconds, 95th percentile 3.30 seconds. In 191/192 cases processing took less than the clip duration. This feeds prerecorded buffers directly to the engine. Live captions additionally wait for a phrase boundary. Sustained heat, other apps and speech without pauses can increase delay.
 - Desktop and Android have different engines. This comparison only scores source recognition. It cannot establish translation parity or accuracy on a particular series, accent, music bed or stream.
 
-### Playback speed on the Fold
+### Automatic pacing on the Fold
 
-Development build compared with `62a0614` on one SM-F976B running Android 17. Each row reuses the same 60 synthetic lines, 20 per language, from one video. A pitch-preserving filter changed playback speed before extracting the clips. This gave 360 paired comparisons with identical audio within each pair. These are tuning examples. The numbers show previous → adjusted scores. Fewer edits and more passing lines are better.
+The Android 17 Fold replayed the same 60 synthetic clips at six rates, with 20 clips per language at each rate. The earlier development build used a matching manual setting. The automatic build received only audio. It measures the rate of distinct rises in high-frequency energy to adjust pause timing, short-reply language hints and the amount of pitch-preserving expansion for Whisper. X-ASR still receives the original audio.
+
+| Video rate | English word edits / 121 | Korean character edits, manual → automatic / 203 | Mandarin character edits / 154 | Concept passes, manual → automatic / 60 |
+| --- | ---: | ---: | ---: | ---: |
+| 0.75× | 3 | 6 → 6 | 1 | 54 → 54 |
+| 1× | 2 | 6 → 6 | 2 | 54 → 54 |
+| 1.25× | 1 | 7 → 6 | 2 | 53 → 54 |
+| 1.5× | 1 | 10 → 9 | 1 | 53 → 53 |
+| 1.75× | 5 | 14 → 15 | 1 | 48 → 48 |
+| 2× | 4 | 17 → 16 | 4 | 49 → 49 |
+
+Both builds identified the expected language on all 360 replays. English and Mandarin edit counts stayed the same at each rate. A pass requires every predefined translation concept in the expected language. At 1.75× one line gained a pass and another lost one. Overall, 311 → 312 passed. The 1× scores matched on every clip. At 0.75× two lines split across captions, up from one with the manual setting.
+
+On 24 additional Korean lines, automatic pacing made 6 character edits out of 244 at 1× and 42 at 2×. The earlier manual build made 39 at 2×, compared with 61 without compensation. Both compensated builds passed only 6/24 concept checks at 2×. The same lines passed 15/24 with automatic pacing at 1× and 18/24 from clean text.
+
+The final adjustment changed the short-reply rule, slow-pause threshold and silence padding. We compared the exact phrase samples, expansion factor, continuity and applicable reply hints against the first automatic pass. We replayed all 41 affected clips and retained the original automatic scores for the other 319. In a separate paired test, all 24 short replies at 1.25× and 1.75× were labelled correctly after a Korean or Mandarin lead-in.
+
+In a 59-second offscreen Fold replay, four synthetic lines each played at 1×, 2×, 0.75×, 1.5×, 1.25× and 1.75× in a single session. The test fed the audio queue in real time. All 24 lines produced captions, one split in two and there were no queue overflows. Matching the nearest cue by audio position, 20 lines had at least one caption with all required concepts. Median time from the reference speech end to the last caption being ready was 1.02 s, p95 was 2.12 s and the first line took 3.77 s. Fifteen of 23 results arrived after the next line began.
+
+These are tuning examples. Audio cadence varies by speaker and language, and the detector cannot infer the exact speed of a player. Very short or unclear phrases use ordinary timing. Direct tests exclude live capture, rendering and playback stalls.
+
+### Earlier manual speed comparison on the Fold
+
+Before automatic pacing, we compared the manual setting with `62a0614` on one SM-F976B running Android 17. Each row reuses the same 60 synthetic lines, 20 per language, from one video. A pitch-preserving filter changed playback speed before extracting the clips. This gave 360 paired comparisons with identical audio within each pair. These are tuning examples. The numbers show previous → adjusted scores. Fewer edits and more passing lines are better.
 
 | Player | English edits / 121 | Korean edits / 203 | Mandarin edits / 154 | Right language / 60 | Concepts / 60 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -74,7 +97,7 @@ Use a fresh, isolated debug install for the offline run. Before the first replay
 
 ### Comparing playback speeds
 
-Use the same source material, reference text and concept patterns at each rate. Prepare the audio at the actual player rate first (for example, use FFmpeg `atempo=1.5` before converting to 16 kHz mono PCM). Prefix the clip IDs for each rate, such as `sp150-`. Run the benchmark above twice with `-e group sp150-`, first at the default setting and then with `-e playbackSpeed 150`. The argument selects Lantern’s compensation in percent. It does not change the test audio. Supported values are 75, 100, 125, 150, 175 and 200.
+Use the same source material, reference text and concept patterns at each rate. Prepare the audio at the actual player rate first (for example, use FFmpeg `atempo=1.5` before converting to 16 kHz mono PCM). Prefix the clip IDs for each rate, such as `sp150-`. Add `-e group sp150-` to select those clips. Only audio reaches the recognizer. The group selects test files and supplies no timing information. Repeat the same files on both builds.
 
 Compare paired word or character errors per language and check which lines gained or lost required concepts. Keep unrelated languages separate. Each clip resets language and dialogue context, so this benchmark cannot measure language hints across replies, sustained queue pressure or time to a visible caption.
 

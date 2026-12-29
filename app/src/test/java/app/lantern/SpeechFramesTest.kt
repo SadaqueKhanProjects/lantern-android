@@ -11,7 +11,9 @@ class SpeechFramesTest {
     private fun audio(n: Int, sample: Float = 0.6f) = FloatArray(n * size) { sample }
     private val calls = mutableListOf<Pair<FloatArray, Boolean>>()
     private val frames = SpeechFrames { if (it.first() > 0f) 1f else 0f }
-    private val emit: (FloatArray, Boolean) -> Unit = { pcm, adjacent -> calls.add(pcm to adjacent) }
+    private val emit: (FloatArray, Boolean, SpeechPace) -> Unit = { pcm, adjacent, _ ->
+        calls.add(pcm to adjacent)
+    }
 
     @Test fun decoderCanStartDuringTheFirstPhraseButNotForSilenceOrClicks() {
         frames.accept(audio(100, 0f) + audio(4), emit)
@@ -67,19 +69,6 @@ class SpeechFramesTest {
         assertTrue(calls.isEmpty())
         frames.accept(audio(3, 0f), emit)
         assertEquals(101 * size, calls.single().first.size)
-    }
-
-    @Test fun slowPlaybackKeepsAnExtendedHesitationWithinThePhrase() {
-        val sentence = audio(14) + audio(11, 0f) + audio(14) + audio(14, 0f)
-        frames.accept(sentence, emit)
-        assertEquals(2, calls.size)
-        calls.clear()
-        val slow = SpeechFrames(slow = true) { if (it.first() > 0f) 1f else 0f }
-        slow.accept(sentence, emit)
-        assertEquals(28 * size, calls.single().first.count { it != 0f })
-        slow.accept(audio(136), emit)
-        slow.finish(emit)
-        assertTrue(calls.all { it.first.size <= SpeechFrames.MAX_SAMPLES })
     }
 
     @Test fun backgroundSoundDoesNotTriggerEarlyCut() {

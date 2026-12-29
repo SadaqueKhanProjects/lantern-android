@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 class MainActivity : ComponentActivity() {
     private enum class Pending { MICROPHONE, DEVICE_AUDIO, SHARING }
     private var pending: Pending? = null
-    private var pendingSpeed = 100
     private var overlayOwner: String? = null
 
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -64,7 +63,6 @@ class MainActivity : ComponentActivity() {
         pending = savedInstanceState?.getString("pendingAudio")?.let { name ->
             Pending.entries.firstOrNull { it.name == name }
         }
-        pendingSpeed = savedInstanceState?.getInt(CaptionService.PLAYER_SPEED, 100) ?: 100
         overlayOwner = savedInstanceState?.getString("overlayOwner")
         val dark = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(dark, dark)
@@ -82,16 +80,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("pendingAudio", pending?.name)
-        outState.putInt(CaptionService.PLAYER_SPEED, pendingSpeed)
         outState.putString("overlayOwner", overlayOwner)
         super.onSaveInstanceState(outState)
     }
 
-    private fun requestAudio(mic: Boolean, speed: Int) {
+    private fun requestAudio(mic: Boolean) {
         if (Live.ui.value.active || Live.starting || pending != null) return
         pending = if (mic) Pending.MICROPHONE else Pending.DEVICE_AUDIO
-        // A fold can recreate this activity while Android is requesting consent.
-        pendingSpeed = if (mic) 100 else speed
         try {
             permissions.launch(if (Build.VERSION.SDK_INT >= 33)
                 arrayOf(RECORD_AUDIO, POST_NOTIFICATIONS) else arrayOf(RECORD_AUDIO))
@@ -107,10 +102,7 @@ class MainActivity : ComponentActivity() {
         }
         val request = Intent(this, CaptionService::class.java).apply {
             action = if (mic) CaptionService.MIC else CaptionService.PLAYBACK
-            if (!mic) {
-                putExtra("grant", token)
-                putExtra(CaptionService.PLAYER_SPEED, pendingSpeed)
-            }
+            if (!mic) putExtra("grant", token)
         }
         try {
             Live.starting = true
