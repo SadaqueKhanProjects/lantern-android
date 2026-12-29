@@ -29,13 +29,13 @@ class Speech(private val assets: AssetManager) : Closeable {
             assets, OfflineRecognizerConfig(
                 modelConfig = OfflineModelConfig(
                     whisper = OfflineWhisperModelConfig(
-                        encoder = "speech/base-encoder.int8.onnx",
-                        decoder = "speech/base-decoder.int8.onnx",
+                        encoder = "speech/small-encoder.int8.onnx",
+                        decoder = "speech/small-decoder.int8.onnx",
                         language = "", // Detect anew for each phrase.
                         task = "transcribe",
                         tailPaddings = 450,
                     ),
-                    tokens = "speech/base-tokens.txt",
+                    tokens = "speech/small-tokens.txt",
                     modelType = "whisper",
                     numThreads = 3,
                 ),

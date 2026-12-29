@@ -41,7 +41,7 @@ DOWNLOADS = {
         "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"),
 }
 X_ASR = "sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05"
-WHISPER = "sherpa-onnx-whisper-base"
+WHISPER = "sherpa-onnx-whisper-small"
 PACKS = [
     (X_ASR, "0a92b798bd6801c333c7ce8aebf5ba769bfe7f3f3511699a67837b2288428603", {
         "encoder.int8.onnx": "017e3cf23097302dbc57ebd72cf4a209cf55c367920669e2d9ce9c0381a96ddd",
@@ -50,10 +50,10 @@ PACKS = [
         "tokens.txt": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c",
         "test_wavs/0.wav": "237ee4752b8a1fb41c6284ae94f2d7baf9a1fc8f28c26d3409c69e86cecbade1",
     }),
-    (WHISPER, "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de", {
-        "base-encoder.int8.onnx": "0b8fb1304b6109976038efff5ace81720e00386f3ff6b54ee8c75291ca0a1e11",
-        "base-decoder.int8.onnx": "9759d217388a01b3a4c7c15533201067b48ae819c4daafc8624e64b9409dc02d",
-        "base-tokens.txt": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+    (WHISPER, "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6", {
+        "small-encoder.int8.onnx": "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9",
+        "small-decoder.int8.onnx": "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee",
+        "small-tokens.txt": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
     }),
 ]
 CREDITS = """Lantern's offline speech components
@@ -63,7 +63,7 @@ sherpa-onnx v2.0.4 by k2-fsa contributors, https://github.com/k2-fsa/sherpa-onnx
 X-ASR Chinese-English (960 ms, int8), https://huggingface.co/GilgameshWind/X-ASR-zh-en
 
 MIT License
-Whisper Base multilingual (int8), https://github.com/openai/whisper
+Whisper Small multilingual (int8), https://github.com/openai/whisper
 Silero VAD, https://github.com/snakers4/silero-vad
 ONNX Runtime, https://github.com/microsoft/onnxruntime
 
