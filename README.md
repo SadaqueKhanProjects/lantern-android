@@ -71,7 +71,8 @@ All runtime code lives in `app/src/main/java/app/lantern`.
 | Speech | Whisper Small detects language per phrase and transcribes Korean. X-ASR decodes English and Mandarin with a fallback to the first pass |
 | Study, CaptionTranslation | Own offline translators, use speech continuity to choose context and assemble both languages before the dictionary runs |
 | MandarinDialogue, MandarinNames | Preserve simplified source characters. Resolve clear question/reply pairs, missing subjects and titles for the English gloss |
-| Dialogue, EnglishModelInput, KoreanDialogue | Interpret English replies and idioms. Resolve known Korean turns in both languages and take remaining turns through English |
+| Dialogue, CourtDialogue, EnglishModelInput | Resolve short replies, courtroom speech and English idioms. Preserve the spoken English even when the model needs different wording |
+| KoreanDialogue | Resolve known Korean turns in both languages and take remaining turns through English |
 | TranslationChecks | Check for lost details before choosing an alternative translation |
 | Lexicon | Weighted segmentation, word sense hints, tone marks and fallback readings |
 | Captions, LanternScreen, CaptionPanel, FloatingPanel | Immutable in-memory state and the two adaptive views |

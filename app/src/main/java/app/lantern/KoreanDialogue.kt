@@ -53,6 +53,7 @@ internal object KoreanDialogue {
         lives.matchEntire(text)?.let { return residence(it) }
 
         val body = text.trimEnd('.', '。', '!', '！', '?', '？')
+        conversationQuestion(body)?.let { return it }
         location.matchEntire(body)?.let {
             return if (it.groups[1] != null) BilingualPhrase("Where are you now?", "您现在在哪儿？")
                 else BilingualPhrase("Where are you?", "您在哪儿？")
@@ -60,7 +61,52 @@ internal object KoreanDialogue {
         // A rising greeting is still a greeting. 네? is a request to repeat,
         // and 배고파요? is a question about someone else's appetite.
         if (('?' in text || '？' in text) && !greeting.matches(body)) return null
-        return expression(body) ?: address(body) ?: reply(body, previous.filterNot { it.isWhitespace() })
+        correction.matchEntire(body)?.let {
+            val (en, zh) = family.getValue(it.groupValues[1])
+            return BilingualPhrase("It was my $en, not me.", "不是我，是我$zh。")
+        }
+        return conversation(body) ?: expression(body) ?: address(body) ?: reply(body, previous.filterNot { it.isWhitespace() })
+    }
+
+    // These constructions carry the question even when speech recognition
+    // omits the question mark. Do not infer "you" just from a rising ending.
+    private val incident = Regex("무슨일(?:이)?(있었|있)(?:어|어요|으세요|습니까)")
+    private val towardsMe = Regex("(?:나|저)(?:한테|에게)왜(?:이래요?|이러세요|그러세요|그래요?)")
+    private val meaning = Regex("(?:그게|이게)?무슨(?:말|뜻)(?:이야|이에요|입니까)")
+
+    private fun conversationQuestion(body: String): BilingualPhrase? {
+        incident.matchEntire(body)?.let {
+            return if (it.groupValues[1] == "있었") BilingualPhrase("Did something happen?", "出什么事了吗？")
+                else BilingualPhrase("Is something wrong?", "出什么事了？")
+        }
+        if (towardsMe.matches(body)) return BilingualPhrase("Why are you treating me like this?", "你为什么这样对我？")
+        if (meaning.matches(body)) {
+            return if (body.startsWith("이게")) BilingualPhrase("What does this mean?", "这是什么意思？")
+                else BilingualPhrase("What does that mean?", "那是什么意思？")
+        }
+        return null
+    }
+
+    private val correction = Regex("(?:내가|제가)아니라(?:우리|제|내)(누나|언니|형|오빠|엄마|아빠)(?:이|가)그랬어요?")
+    private val listen = Regex("(?:내|제)(?:말|얘기|이야기)(?:을|를)?(?:좀)?들어(?:봐요?|보세요|줘요?|주세요)")
+    private val playAlong = Regex("(?:내|제)?장단(?:을)?(?:좀)?맞춰(?:줘요?|주세요|봐요?)")
+    private val dismissal = Regex("신경(?:을)?쓰지마(?:세요|십시오|요)?")
+    private val leaving = Regex("(?:나|저)?먼저갈게요?")
+    private val talk = Regex("우리(?:잠깐)?(?:얘기|이야기)(?:좀)?(?:하자|해요)")
+    private val nonsense = Regex("말도안되는(?:소리|말)(?:를|을)?하지마(?:세요|요)?")
+
+    private fun conversation(body: String): BilingualPhrase? = when {
+        listen.matches(body) -> BilingualPhrase("Please hear me out.", "请听我把话说完。")
+        playAlong.matches(body) -> BilingualPhrase("Please play along.", "配合我一下吧。")
+        dismissal.matches(body) -> BilingualPhrase("Don't worry about it.", "别放在心上。")
+        leaving.matches(body) -> BilingualPhrase("I'll head out first.", "我先走了。")
+        body == "내말은그게아니야" || body == "제말은그게아니에요" ->
+            BilingualPhrase("That's not what I mean.", "我不是那个意思。")
+        body == "먼저들어가세요" -> BilingualPhrase("Go on ahead.", "您先走吧。")
+        talk.matches(body) -> BilingualPhrase("Let's talk for a moment.", "咱们聊聊吧。")
+        nonsense.matches(body) -> BilingualPhrase("Don't talk nonsense.", "别胡说。")
+        body == "말도안돼" || body == "말도안돼요" -> BilingualPhrase("That's ridiculous!", "这也太离谱了！")
+        else -> null
     }
 
     private val greeting = Regex("(?:[가-힣]+님[,，]?)?안녕(?:하세요|하십니까)")
@@ -86,7 +132,6 @@ internal object KoreanDialogue {
         "안녕히가세요" -> BilingualPhrase("Take care on your way.", "您慢走。")
         "안녕히계세요" -> BilingualPhrase("Goodbye.", "再见。")
         "다녀오겠습니다" -> BilingualPhrase("I'm heading out. See you later.", "我出门了，回头见。")
-        "저먼저갈게요" -> BilingualPhrase("I'll head out first.", "我先走了。")
         "수고하셨습니다", "수고하셨어요" -> BilingualPhrase("Thanks for your hard work.", "辛苦您了。")
         "연락드릴게요" -> BilingualPhrase("I'll be in touch.", "我会联系您的。")
         "먼저들어가보겠습니다" -> BilingualPhrase("I'll be leaving now.", "我先告辞了。")
@@ -207,6 +252,11 @@ internal object KoreanDialogue {
         "서울" to ("Seoul" to "首尔"), "부산" to ("Busan" to "釜山"), "인천" to ("Incheon" to "仁川"),
         "대구" to ("Daegu" to "大邱"), "대전" to ("Daejeon" to "大田"), "제주" to ("Jeju" to "济州")
     )
+    private val family = mapOf(
+        "누나" to ("older sister" to "姐姐"), "언니" to ("older sister" to "姐姐"),
+        "형" to ("older brother" to "哥哥"), "오빠" to ("older brother" to "哥哥"),
+        "엄마" to ("mum" to "妈妈"), "아빠" to ("dad" to "爸爸")
+    )
     private val lives = Regex(
         "(?:저는|나는|제가|내가|(?:우리|제|내)?(누나|언니|형|오빠|엄마|아빠)(?:은|는|이|가))" +
             "(${cities.keys.joinToString("|")})에(?:서)?(혼자)?(?:살아요|삽니다)[.!。！]?"
@@ -214,13 +264,7 @@ internal object KoreanDialogue {
 
     private fun residence(match: MatchResult): BilingualPhrase {
         val (_, person, city, alone) = match.groupValues
-        val (subject, who) = when (person) {
-            "누나", "언니" -> "My older sister lives" to "我姐姐"
-            "형", "오빠" -> "My older brother lives" to "我哥哥"
-            "엄마" -> "My mum lives" to "我妈妈"
-            "아빠" -> "My dad lives" to "我爸爸"
-            else -> "I live" to "我"
-        }
+        val (subject, who) = family[person]?.let { (en, zh) -> "My $en lives" to "我$zh" } ?: ("I live" to "我")
         val (en, zh) = cities.getValue(city)
         return if (alone.isEmpty()) BilingualPhrase("$subject in $en.", "${who}住在$zh。")
             else BilingualPhrase("$subject alone in $en.", "${who}一个人住在$zh。")

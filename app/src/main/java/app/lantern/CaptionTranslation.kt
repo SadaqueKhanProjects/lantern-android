@@ -49,24 +49,36 @@ internal class CaptionTranslation(
         return result
     }
 
-    private fun fromEnglish(text: String) = translate(EnglishModelInput.prepare(text), "en", "zh-Hans")
+    private fun fromEnglish(text: String, addressed: Boolean = false): String {
+        val clause = CourtDialogue.forTranslation(text, addressed)
+        return translate(EnglishModelInput.prepare(clause), "en", "zh-Hans")
+    }
+
+    // Short recognised lines often lack punctuation. Retry only when a
+    // warning (such as missing negation) could be resolved by a full stop.
+    private fun single(text: String, addressed: Boolean = false): String {
+        val first = fromEnglish(text, addressed)
+        if (text.last() in ".?!…。！？") return first
+        return TranslationChecks.choose(text, first, fromEnglish = true) { fromEnglish("$text.", addressed) }
+    }
 
     private fun chinese(english: String): String {
         val turns = dialogue.turns(english).takeIf { it.size <= 3 } ?: listOf(english)
-        val direct = turns.map { dialogue.lookup(it) }
+        val direct = turns.map { turn ->
+            val clause = CourtDialogue.clause(turn)
+            if (clause == null) dialogue.lookup(turn) else {
+                // Keep the title out of the general model, which reads it as
+                // reputation. Preserve the whole clause and the spoken English.
+                val body = dialogue.lookup(clause, addressed = true) ?: single(clause, addressed = true)
+                if (body.isBlank()) null else "法官大人，$body"
+            }
+        }
         // Preserve the model's sentence context when no special reading applies.
         if (direct.all { it == null }) {
+            if (turns.size == 1) return single(english)
             val first = fromEnglish(english)
-            if (turns.size == 1) {
-                // Short recognised lines often have no punctuation. Avoid a
-                // second model call when punctuation already marks the turn.
-                if (english.last() in ".?!…。！？") return first
-                return TranslationChecks.choose(english, first, fromEnglish = true) {
-                    fromEnglish("$english.")
-                }
-            }
             return TranslationChecks.choose(english, first, fromEnglish = true) {
-                val split = turns.map(::fromEnglish)
+                val split = turns.map { fromEnglish(it) }
                 if (split.any { it.isBlank() }) "" else split.joinToString("")
             }
         }

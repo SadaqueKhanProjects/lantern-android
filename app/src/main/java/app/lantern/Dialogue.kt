@@ -38,6 +38,9 @@ internal class Dialogue(rows: List<String>) {
         "tom" to "汤姆", "harry" to "哈利", "alex" to "亚历克斯", "john" to "约翰", "lucy" to "露西",
         "mike" to "迈克", "mum" to "妈", "mom" to "妈", "dad" to "爸"
     )
+    private val missedDate = Regex("(he|she|they|you) stood (me|us|him|her|them) up again")
+    private val people = mapOf("he" to "他", "she" to "她", "they" to "他们", "you" to "你",
+        "me" to "我", "us" to "我们", "him" to "他", "her" to "她", "them" to "他们")
     private val fragment = Regex("""([a-z]+)\s*(?:\.{3}|…+)""")
     private val trailingOff = mapOf(
         "i" to "我", "you" to "你", "he" to "他", "she" to "她", "we" to "我们",
@@ -46,9 +49,9 @@ internal class Dialogue(rows: List<String>) {
     )
 
     // The previous line contributes one short-lived cue. No dialogue is stored here.
-    private enum class Cue {
+    internal enum class Cue {
         FOOD, DIFFICULTY, SHOPPING, PERFORMANCE, GREETING, OFFER, RIDE, PERMISSION,
-        INVITATION, SETBACK, IMPROBABLE, NONE
+        INVITATION, SETBACK, IMPROBABLE, OBJECTION, PLEA, NONE
     }
     private var last = Cue.NONE
     private var lastAt = 0L
@@ -81,10 +84,10 @@ internal class Dialogue(rows: List<String>) {
         difficulty.containsMatchIn(phrase) -> Cue.DIFFICULTY
         performance.containsMatchIn(phrase) -> Cue.PERFORMANCE
         phrase !in disbelief && shopping.containsMatchIn(phrase) -> Cue.SHOPPING
-        else -> Cue.NONE
+        else -> CourtDialogue.cue(phrase)
     }
 
-    fun lookup(english: String, now: Long = System.nanoTime()): String? {
+    fun lookup(english: String, now: Long = System.nanoTime(), addressed: Boolean = false): String? {
         val cleaned = english.trim().lowercase().replace('’', '\'').replace(space, " ")
         val phrase = cleaned.trimEnd('.', '?', '!', '…').trimEnd()
         val question = '?' in cleaned.takeLast(3)
@@ -94,7 +97,9 @@ internal class Dialogue(rows: List<String>) {
         fragment.matchEntire(cleaned)?.let { match ->
             trailingOff[match.groupValues[1]]?.let { return "$it……" }
         }
-        val zh = reading(phrase, previous, question) ?: commaPair(phrase, previous, question) ?: return null
+        val zh = CourtDialogue.reading(phrase, previous, question, addressed)
+            ?: reading(phrase, previous, question)
+            ?: commaPair(phrase, previous, question) ?: return null
         return if (cleaned.endsWith("!") && zh.endsWith("。")) zh.dropLast(1) + "！" else zh
     }
 
@@ -114,6 +119,10 @@ internal class Dialogue(rows: List<String>) {
 
     private fun reading(phrase: String, previous: Cue, question: Boolean): String? {
         if (!question) {
+            missedDate.matchEntire(phrase)?.let {
+                val (_, who, whom) = it.groupValues
+                return "${people.getValue(who)}又放了${people.getValue(whom)}鸽子。"
+            }
             if (cake.matches(phrase)) return when {
                 previous == Cue.FOOD -> "这是一块蛋糕。"
                 phrase == "a piece of cake" && previous != Cue.DIFFICULTY -> null
@@ -151,6 +160,14 @@ internal class Dialogue(rows: List<String>) {
     }
 
     private fun reply(phrase: String, previous: Cue): String? = when (phrase) {
+        "stop beating around the bush", "stop beating about the bush" -> "别再拐弯抹角了。"
+        "that's music to my ears", "that is music to my ears", "music to my ears" -> "听到这话我太高兴了。"
+        "that's not what i meant", "that isn't what i meant", "that is not what i meant" -> "我不是那个意思。"
+        "stay out of this", "stay out of it" -> "这事你别插手。"
+        "i can't take it anymore", "i cannot take it anymore", "i can't take this anymore" -> "我再也受不了了。"
+        "i have your back" -> "我会支持你的。"
+        "i didn't see that coming", "i did not see that coming" -> "我真没料到会这样。"
+        "don't make a scene", "do not make a scene" -> "别在这儿闹了。"
         "no", "no, go ahead", "not at all", "no, not at all" -> when {
             previous == Cue.PERMISSION -> "不介意。"
             phrase == "no" && (previous == Cue.RIDE || previous == Cue.OFFER) -> "不用了，谢谢。"

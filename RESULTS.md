@@ -1,5 +1,33 @@
 # Android preview validation
 
+## Courtroom and conversational dialogue
+
+Compared branch revision `2c4ced0` with this change on an ARM64 Android 14 emulator using the same bundled offline models. Publicly available examples of courtroom, everyday English and Korean dialogue informed the scenarios. All test inputs were synthetic. No player, UI, screen capture, device audio or episode recording was used.
+
+One AI reviewer who knew which system produced each answer judged whether the intended meaning survived. A pass required correct roles, key facts, polarity and speech act in Mandarin, plus an adequate English gloss for Korean. Awkward paraphrases could pass. Ambiguity, knowledge of the expected reading and overlap with development examples limit these figures. These results cannot estimate accuracy on a series.
+
+| Text sample | Previous | First run on longer set | Final rerun |
+| --- | ---: | ---: | ---: |
+| Courtroom scenes, longer turns | 6/15 | 11/15 | 13/15 |
+| Everyday English, longer turns | 6/15 | 10/15 | 11/15 |
+| Korean, longer or multiple turns | 6/15 | 8/15 | 9/15 |
+| **Longer set** | **18/45** | **29/45** | **33/45** |
+
+The first run used new examples after developing on shorter turns. Four further fixes on the same set covered two uses of the prosecution, hearing someone out before deciding and an older sibling. Remaining misses included implied subjects, rain as the reason for an instruction, expressions of concern and figurative English. On the other 150 shorter inputs, the 90 development items went from 50 to 86 passes and 60 related variations from 37 to 54. These overlap heavily with the rules. Both revisions produced aligned Chinese spans and some pinyin on all 195 inputs. Pronunciation and dictionary senses were not graded.
+
+### Speech replay for the dialogue changes
+
+Replayed 45 selected development examples as isolated 16 kHz synthetic clips (Samantha, Daniel and Yuna) using the app's speech and translation pipeline. Recognition results matched across revisions. The last four text refinements were also replayed against all 45 fixed recognition outputs and left their captions unchanged.
+
+| Clips | Exact recognition | Previous meaning | Updated meaning |
+| --- | ---: | ---: | ---: |
+| Courtroom English | 13/15 | 2/15 | 13/15 |
+| Everyday English | 15/15 | 1/15 | 14/15 |
+| Korean | 14/15 | 9/15 | 13/15 |
+| **Total** | **42/45** | **12/45** | **40/45** |
+
+Exact recognition ignores spacing, case and punctuation. The five remaining misses comprised three recognition errors, a figurative betrayal translated as physical harm and a Korean question rendered as a confrontation. This intentionally difficult selection emphasised known failures. It excluded background noise, overlapping speech, continuous streaming, capture restrictions and display latency. A physical player comparison remains open.
+
 ## Contextual translation comparison
 
 We compared the proposed Android translator with the previous preview branch at `af38e64` and Lantern Desktop 1.17.2 at `d5c26d6`. Android ran on an ARM64 Android 14 emulator. The Mac used the desktop worker with fixed recognition text and full translation refinement. Both received the same text, language and optional previous turn. Neither ran a player or captured a screen.
