@@ -20,7 +20,7 @@ internal object EnglishModelInput {
 
     fun prepare(source: String): String {
         val text = source.replace('’', '\'')
-        val choice = decision.replace(text) { it.groupValues[1] + " think it over" }
+        val choice = decision.replace(text) { it.groupValues[1] + " consider it carefully" }
         val happy = joy.replace(choice) { it.groupValues[1] + it.groupValues[2] + " extremely happy" }
         val revealed = secret.replace(happy) {
             val verb = when (it.groupValues[1].lowercase()) {
@@ -33,6 +33,9 @@ internal object EnglishModelInput {
         }
         val cost = expensive.replace(revealed) { it.groupValues[1] + " a fortune" }
         val request = help.replace(cost) { "help " + it.groupValues[1] + " with" }
-        return bedtime.replace(request) { it.groupValues[1] + " go to bed" }
+        val rewritten = bedtime.replace(request) { it.groupValues[1] + " go to bed" }
+        // Even a typographic apostrophe can affect the bridge model's sense
+        // of a time or quantity. Preserve its input on every unmatched turn.
+        return if (rewritten == text) source else rewritten
     }
 }

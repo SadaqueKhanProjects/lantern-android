@@ -29,7 +29,7 @@ class CaptionTranslationTest {
         assertEquals(sentence, line.english)
         assertEquals(listOf("en-zh-Hans She's extremely happy about the scholarship."), calls)
         val examples = mapOf(
-            "If I were you I'd sleep on it." to "If I were you I'd think it over.",
+            "If I were you I'd sleep on it." to "If I were you I'd consider it carefully.",
             "He spilled the beans about the plan." to "He revealed the secret about the plan.",
             "It costs an arm and a leg here." to "It costs a fortune here.",
             "Please give them a hand with the boxes." to "Please help them with the boxes.",
@@ -40,6 +40,13 @@ class CaptionTranslationTest {
             "The ship is over the moon.", "She hit the sack with a stick.")) {
             assertEquals(literal, EnglishModelInput.prepare(literal))
         }
+    }
+
+    @Test fun neverNormaliseAnUnmatchedKoreanBridge() {
+        val bridge = "We can’t meet before nine."
+        val line = pipeline.render("아홉 시 전에 만날 수 없어요.", bridge, "ko")
+        assertEquals(bridge, line.english)
+        assertEquals(listOf("en-zh-Hans $bridge"), calls)
     }
 
     @Test fun unpunctuatedQuestionKeepsItsAnswerAndChineseIsUntouched() {
