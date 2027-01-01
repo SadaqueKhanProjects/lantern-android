@@ -84,9 +84,9 @@ class BenchmarkTest {
                     val samples = FloatArray(raw.size / 2) { input.short / 32768f }
                     val heard = mutableListOf<String>()
                     val captions = mutableListOf<Caption>()
-                    val sink: (String, String?, String) -> Unit = { text, en, detected ->
-                        val line = study.render(text, en, detected)
-                        if (detected == lang) heard.add(if (lang == "zh") line.chinese else text)
+                    val sink: (Utterance) -> Unit = { utterance ->
+                        val line = study.render(utterance)
+                        if (utterance.language == lang) heard.add(if (lang == "zh") line.chinese else utterance.source)
                         captions.add(line)
                     }
                     val start = SystemClock.elapsedRealtime()

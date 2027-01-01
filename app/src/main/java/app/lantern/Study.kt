@@ -24,30 +24,28 @@ class Study(context: Context) : Closeable {
     private val simplified by lazy { Transliterator.getInstance("Traditional-Simplified") }
     private val romanizer by lazy { Transliterator.getInstance("Han-Latin") }
 
-    fun render(source: String, english: String?, language: String): Caption {
-        val original = source.trim()
-        val han = if (language == "zh") simplified.transliterate(original) else null
-        val phrase = if (language == "ko" && english.isNullOrBlank()) KoreanDialogue.lookup(original) else null
-        val en = when (language) {
-            "zh" -> translate(checkNotNull(han), "zh-Hans", "en")
-            "ko" -> phrase?.english ?: english?.trim()?.takeIf { it.isNotEmpty() }
-                ?: translate(KoreanDialogue.forTranslation(original), "ko", "en")
-            "en" -> original
-            else -> error("Unsupported caption language")
-        }
-        val direct = han ?: phrase?.chinese
-        val chinese = if (direct != null) {
-            reset()
-            direct
-        } else dialogue.lookup(en) ?: translate(en, "en", "zh-Hans")
-        val words = dictionary.words(chinese, en) { key ->
-            romanizer.transliterate(key).lowercase().takeUnless { it == key }.orEmpty()
-        }
-        return Caption(language, chinese, en, words)
+    private val pipeline = CaptionTranslation(dialogue, ::translate) { name ->
+        dictionary.words(name, "") { key -> romanizer.transliterate(key) }
+            .joinToString(" ") { it.pinyin }
     }
 
-    /** Discard the previous conversational cue when audio delivery breaks. */
-    fun reset() = dialogue.reset()
+    fun render(utterance: Utterance): Caption {
+        if (!utterance.continuous) reset()
+        return render(utterance.source, null, utterance.language)
+    }
+
+    fun render(source: String, english: String?, language: String): Caption {
+        val original = source.trim()
+        val text = if (language == "zh") simplified.transliterate(original) else original
+        val line = pipeline.render(text, english, language)
+        // Segment once, after every direct and model-translated turn is in place.
+        val words = dictionary.words(line.chinese, line.english) { key ->
+            romanizer.transliterate(key).lowercase().takeUnless { it == key }.orEmpty()
+        }
+        return Caption(language, line.chinese, line.english, words)
+    }
+
+    fun reset() = pipeline.reset()
 
     private fun translate(text: String, source: String, target: String): String {
         if (text.isBlank()) return ""
@@ -97,6 +95,7 @@ class Study(context: Context) : Closeable {
     }
 
     override fun close() {
+        reset()
         if (engine.isInitialized()) runBlocking { engine.value.shutdown() }
     }
 }

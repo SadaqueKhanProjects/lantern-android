@@ -24,9 +24,9 @@ internal class CaptionDecoder(
             translator.reset()
         }
         expected = frame.index + 1
-        recognizer.accept(frame.samples) { source, english, language ->
+        recognizer.accept(frame.samples) { utterance ->
             if (isCurrent(frame.index)) {
-                val line = translator.render(source, english, language)
+                val line = translator.render(utterance)
                 if (isCurrent(frame.index)) onLine(frame.index, line)
             }
         }

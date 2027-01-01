@@ -14,6 +14,9 @@ import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import java.io.Closeable
 
+/** The decoder knows when speech was adjacent even if processing took longer than playback. */
+data class Utterance(val source: String, val language: String, val continuous: Boolean)
+
 /** Create, use and close on one background worker. No recording or file storage. */
 class Speech(private val assets: AssetManager) : Closeable {
     private val detector = Vad(
@@ -66,7 +69,7 @@ class Speech(private val assets: AssetManager) : Closeable {
     private var previous: String? = null
     private var closed = false
 
-    fun accept(samples: FloatArray, emit: (String, String?, String) -> Unit) {
+    fun accept(samples: FloatArray, emit: (Utterance) -> Unit) {
         check(!closed)
         frames.accept(samples) { audio, adjacent, pace -> recognize(audio, adjacent, pace, emit) }
         // Load Whisper on this same worker while the first phrase is still being
@@ -74,7 +77,7 @@ class Speech(private val assets: AssetManager) : Closeable {
         if (!whisper.isInitialized() && frames.hasSpeech()) whisper.value
     }
 
-    fun finish(emit: (String, String?, String) -> Unit) {
+    fun finish(emit: (Utterance) -> Unit) {
         check(!closed)
         frames.finish { audio, adjacent, pace -> recognize(audio, adjacent, pace, emit) }
         reset()
@@ -89,7 +92,7 @@ class Speech(private val assets: AssetManager) : Closeable {
     }
 
     private fun recognize(
-        audio: FloatArray, adjacent: Boolean, pace: SpeechPace, emit: (String, String?, String) -> Unit
+        audio: FloatArray, adjacent: Boolean, pace: SpeechPace, emit: (Utterance) -> Unit
     ) {
         // Keep X-ASR on the original samples. Expanding its input cost English words.
         val normalized = SpeechTempo.forWhisper(audio, pace)
@@ -108,6 +111,7 @@ class Speech(private val assets: AssetManager) : Closeable {
         } finally {
             stream.release()
         }
+        val prior = previous
         previous = null
         val source = chooseTranscript(result.lang, result.text.trim()) {
             val decoder = bilingual.value
@@ -125,7 +129,7 @@ class Speech(private val assets: AssetManager) : Closeable {
         val language = speechLanguage(source) ?: return
         previous = language
         // Translation runs downstream. Keep the exact Korean words for the ko→en model.
-        emit(source, null, language)
+        emit(Utterance(source, language, adjacent && prior == language))
     }
 
     override fun close() {

@@ -58,7 +58,7 @@ class SpeechDeviceTest {
         val data = runner.context.assets.open("bilingual.pcm").use { it.readBytes() }
         val pcm = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val captions = mutableListOf<Pair<String, String>>()
-        val emit: (String, String?, String) -> Unit = { source, _, lang -> captions.add(lang to source) }
+        val emit: (Utterance) -> Unit = { captions.add(it.language to it.source) }
         Speech(runner.targetContext.assets).use { speech ->
             speech.accept(FloatArray(16_000), emit)
             assertTrue(captions.isEmpty())
