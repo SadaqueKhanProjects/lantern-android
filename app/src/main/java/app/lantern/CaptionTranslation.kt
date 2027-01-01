@@ -49,29 +49,31 @@ internal class CaptionTranslation(
         return result
     }
 
+    private fun fromEnglish(text: String) = translate(EnglishModelInput.prepare(text), "en", "zh-Hans")
+
     private fun chinese(english: String): String {
         val turns = dialogue.turns(english).takeIf { it.size <= 3 } ?: listOf(english)
         val direct = turns.map { dialogue.lookup(it) }
         // Preserve the model's sentence context when no special reading applies.
         if (direct.all { it == null }) {
-            val first = translate(english, "en", "zh-Hans")
+            val first = fromEnglish(english)
             if (turns.size == 1) {
                 // Short recognised lines often have no punctuation. Avoid a
                 // second model call when punctuation already marks the turn.
                 if (english.last() in ".?!…。！？") return first
                 return TranslationChecks.choose(english, first, fromEnglish = true) {
-                    translate("$english.", "en", "zh-Hans")
+                    fromEnglish("$english.")
                 }
             }
             return TranslationChecks.choose(english, first, fromEnglish = true) {
-                val split = turns.map { translate(it, "en", "zh-Hans") }
+                val split = turns.map(::fromEnglish)
                 if (split.any { it.isBlank() }) "" else split.joinToString("")
             }
         }
         val parts = turns.mapIndexed { index, part ->
-            direct[index] ?: translate(part, "en", "zh-Hans")
+            direct[index] ?: fromEnglish(part)
         }
-        return if (parts.any { it.isBlank() }) translate(english, "en", "zh-Hans")
+        return if (parts.any { it.isBlank() }) fromEnglish(english)
             else parts.joinToString("")
     }
 

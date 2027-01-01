@@ -23,6 +23,25 @@ class CaptionTranslationTest {
         assertEquals(source, it.chinese)
     }.english
 
+    @Test fun idiomsInsideClausesKeepTheirObjectAndSpokenText() {
+        val sentence = "She’s over the moon about the scholarship."
+        val line = pipeline.render(sentence, null, "en")
+        assertEquals(sentence, line.english)
+        assertEquals(listOf("en-zh-Hans She's extremely happy about the scholarship."), calls)
+        val examples = mapOf(
+            "If I were you I'd sleep on it." to "If I were you I'd think it over.",
+            "He spilled the beans about the plan." to "He revealed the secret about the plan.",
+            "It costs an arm and a leg here." to "It costs a fortune here.",
+            "Please give them a hand with the boxes." to "Please help them with the boxes.",
+            "We should hit the hay." to "We should go to bed."
+        )
+        for ((source, expected) in examples) assertEquals(expected, EnglishModelInput.prepare(source))
+        for (literal in listOf("We can sleep on it.", "He spilled the beans on the floor.",
+            "The ship is over the moon.", "She hit the sack with a stick.")) {
+            assertEquals(literal, EnglishModelInput.prepare(literal))
+        }
+    }
+
     @Test fun unpunctuatedQuestionKeepsItsAnswerAndChineseIsUntouched() {
         assertEquals("Do you have evidence? No.", zh("你有证据吗没有"))
         assertEquals(listOf("zh-Hans-en 你有证据吗？"), calls)
