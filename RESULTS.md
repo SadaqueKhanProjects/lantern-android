@@ -1,5 +1,37 @@
 # Android preview validation
 
+## Contextual translation comparison
+
+We compared the proposed Android translator with the previous preview branch at `af38e64` and Lantern Desktop 1.17.2 at `d5c26d6`. Android ran on an ARM64 Android 14 emulator. The Mac used the desktop worker with fixed recognition text and full translation refinement. Both received the same text, language and optional previous turn. Neither ran a player or captured a screen.
+
+Two AI reviewers independently graded the answers with the systems hidden and the order randomised for each example. Both had to judge that the meaning survived, including roles, negation, questions and quantities where relevant. Paraphrases were allowed. English sources required correct Mandarin, Mandarin required correct English, and Korean required both. These are small synthetic samples. The reviewers can share biases and their judgments have no human confirmation.
+
+| Text sample | Previous Android | Updated Android | Desktop |
+| --- | ---: | ---: | ---: |
+| Difficult dialogue, 12 per language | 12/36 | 12/36 | 14/36 |
+| Additional conversations, 15 per language | 16/45 | 17/45 | 17/45 |
+| Combined English | 12/27 | 13/27 | 15/27 |
+| Combined Mandarin | 9/27 | 9/27 | 11/27 |
+| Combined Korean | 7/27 | 7/27 | 5/27 |
+| **Combined independent examples** | **28/81** | **29/81** | **31/81** |
+| Separate development examples | 12/30 | 26/30 | 23/30 |
+
+The additional set covered replies to questions and offers, multiple short turns and challenging TV-style dialogue in equal proportions. Neither set came from a series. We scored the first set before adding embedded idiom handling. An intermediate change to apostrophes altered two translations. We removed unnecessary normalisation, then reconfirmed all 36 initial outputs and graded the second set. One independent example gained a pass and none lost a pass. Most gains were on the 30 development examples used during implementation, including six embedded English idioms. We cannot infer general accuracy or equivalent models from these scores.
+
+Android now keeps a denial in an unpunctuated question and reply, distinguishes legal roles from sponsorship and handles more everyday idioms. Unfamiliar expressions, implied subjects and meanings lost in the Korean to English step remain significant problems. Both Android builds reassembled the Mandarin from the word spans and produced some pinyin on 111/111 inputs. This checks alignment and presence, without grading pronunciation or dictionary senses.
+
+### Android audio cross-check
+
+We also replayed 84 synthetic audio clips directly through both Android engines at their supplied speed. Each clip starts with empty context. The same checks apply to both builds and require every predefined concept in the expected language. Korean needs both translations.
+
+| Source | Language and study fields | Previous concept passes | Updated concept passes | Source edits on both builds |
+| --- | ---: | ---: | ---: | ---: |
+| English | 20/20 | 20/20 | 20/20 | 2/121 words |
+| Mandarin | 20/20 | 20/20 | 20/20 | 2/154 characters |
+| Korean | 44/44 | 36/44 | 36/44 | 9/447 characters |
+
+Both builds passed 76/84 from audio and 81/84 from clean reference text. Concept checks can miss wrong wording or extra details, so these scores are separate from the stricter dialogue review. This offscreen replay does not measure continuous video capture, live display delay, battery use or performance on a physical phone.
+
 ## Paired speech replay
 
 Lantern 0.1.0 engine, Galaxy Z Fold (ARM64, Android 17), compared with Lantern for macOS 1.11.4 using the same 16 kHz mono audio. Each row has 24 clips. Lower error rates are better. English uses word edit distance (WER). Korean and simplified Mandarin use character edit distance (CER), ignoring punctuation and spaces. The denominator is all reference units in the row. A completely missed transcript contributes its full reference length.
