@@ -22,7 +22,7 @@ CEDICT = ("https://raw.githubusercontent.com/rhcarvalho/cedict/"
 CDN = "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/"
 FOXLET = "https://github.com/yinvoke/foxlet-translate/releases/download/v0.5.0/foxlet-v0.5.0.aar"
 LANTERN = ("https://raw.githubusercontent.com/SadaqueKhanProjects/lantern-captions/"
-           "eb5cf42cd3eee90a835c0bc901a9c50f166a3a55/engine/conversation.py")
+           "d5c26d6fc97a86900b98e9973571a0c20a80962b/engine/conversation.py")
 # Mozilla's translation packs, also pinned in Foxlet.
 MODELS = {
     "ko-en": [
@@ -44,7 +44,7 @@ MODELS = {
 }
 NOTICE = f"""Lantern offline language data
 
-Whole-utterance English and Mandarin examples from Lantern Desktop 1.11.4
+Whole-utterance English and Mandarin examples from Lantern Desktop 1.17.2
 {LANTERN}
 
 Foxlet Translate 0.5.0 and Bergamot
@@ -170,7 +170,7 @@ def dictionary():
 
 def dialogue():
     """Extract only the pinned literal phrase pairs. Never execute downloaded Python."""
-    source = obtain(CACHE / "conversation.py", LANTERN, "031fedeb1d996af8726c28677d42aca5bfd505f5910e6854f1b3f16e121de9d1")
+    source = obtain(CACHE / "conversation.py", LANTERN, "8c2fff3dcba9bea42f973e4479178b8e8e46606e2916a0389e6bb934db19b719")
     tree = ast.parse(source.read_text("utf8"))
     lines = next(ast.literal_eval(node.value) for node in tree.body
                  if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)

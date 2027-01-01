@@ -12,6 +12,34 @@ import org.junit.runner.RunWith
 class StudyDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun adjacentAnswersAndNamesKeepTheOriginalStudyLine() {
+        Study(context).use { study ->
+            study.render(Utterance("你会开车吗？", "zh", false))
+            val reply = study.render(Utterance("不会。", "zh", true))
+            verify(reply)
+            assertEquals("No.", reply.english)
+            assertEquals("不会。", reply.chinese)
+            val introduction = study.render(Utterance("这位是任教授。", "zh", false))
+            verify(introduction)
+            assertEquals("This is Professor Ren.", introduction.english)
+            assertEquals("rén", introduction.words.single { it.han == "任" }.pinyin)
+
+            study.render(Utterance("Would you like some coffee?", "en", false))
+            val fresh = study.render(Utterance("I'm good.", "en", false))
+            assertTrue("不用了" !in fresh.chinese)
+        }
+    }
+
+    @Test fun aKoreanModelTurnCanSitBetweenTwoDirectTranslations() {
+        Study(context).use { study ->
+            val line = study.render(Utterance("안녕하세요. 문이 열립니다. 감사합니다.", "ko", false))
+            verify(line)
+            assertTrue(line.chinese.startsWith("您好。") && line.chinese.endsWith("谢谢您。"))
+            assertTrue('门' in line.chinese && line.english.contains("door", ignoreCase = true))
+            assertTrue(line.english.startsWith("Hello. ") && line.english.endsWith(" Thank you."))
+        }
+    }
+
     @Test fun numberedLineAndFarewellKeepTheirContextInThePackagedDictionary() {
         Study(context).use { study ->
             val row = study.render("第一行是标题。", null, "zh")

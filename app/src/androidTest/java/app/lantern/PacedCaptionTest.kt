@@ -89,14 +89,14 @@ class PacedCaptionTest {
                             }
                             expected = frame.index + 1
                             val accepted = now() - start
-                            speech.accept(frame.samples) { text, english, language ->
+                            speech.accept(frame.samples) { utterance ->
                                 val recognized = now() - start
-                                val line = study.render(text, english, language)
+                                val line = study.render(utterance)
                                 val ready = now() - start
                                 runner.runOnMainSync {
                                     if (queue.isCurrent(frame.index)) {
                                         state = state.append(line)
-                                        report("line", state.sequence, expected * 80, accepted, recognized, ready, language)
+                                        report("line", state.sequence, expected * 80, accepted, recognized, ready, utterance.language)
                                     }
                                 }
                             }

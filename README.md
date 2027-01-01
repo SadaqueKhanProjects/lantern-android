@@ -69,11 +69,22 @@ All runtime code lives in `app/src/main/java/app/lantern`.
 | CaptionDecoder, SpeechFrames | Single-worker model ownership, idle unload, phrase boundaries and resets of recognition and dialogue context after gaps |
 | SpeechPace, SpeechTempo | Estimate cadence per phrase, adjust pauses and short-reply hints, and prepare Whisper input with a quiet lead for short phrases or expansion for fast speech |
 | Speech | Whisper Small detects language per phrase and transcribes Korean. X-ASR decodes English and Mandarin with a fallback to the first pass |
-| Study, Dialogue, KoreanDialogue | Mandarin retains source words and gains English. English and Korean use whole-phrase rules or offline translation. The Korean model route uses English as a bridge |
+| Study, CaptionTranslation | Own offline translators, use speech continuity to choose context and assemble both languages before the dictionary runs |
+| MandarinDialogue, MandarinNames | Preserve simplified source characters. Resolve clear question/reply pairs, missing subjects and titles for the English gloss |
+| Dialogue, EnglishModelInput, KoreanDialogue | Interpret English replies and idioms. Resolve known Korean turns in both languages and take remaining turns through English |
+| TranslationChecks | Check for lost details before choosing an alternative translation |
 | Lexicon | Weighted segmentation, word sense hints, tone marks and fallback readings |
 | Captions, LanternScreen, CaptionPanel, FloatingPanel | Immutable in-memory state and the two adaptive views |
 
 The Python preparation scripts check hashes and generate local assets. No external service runs alongside the app. The independent [desktop app](https://github.com/SadaqueKhanProjects/lantern-captions) supplies a pinned snapshot of conversation examples during preparation.
+
+### Following a reply through the translator
+
+1. `Speech` emits an `Utterance` with the recognised text, language and whether the previous speech was adjacent in the same language. A pause, missed recognition, queue gap, language change or session restart breaks continuity.
+2. `Study` normalises traditional characters and passes the text to `CaptionTranslation`. The translator uses at most one earlier turn in memory. For English it keeps a cue such as an offer. For Mandarin and Korean it keeps a short source fragment. For example, “I'm good” can decline coffee or answer a greeting.
+3. Each language can resolve up to three turns within a phrase. On Korean input, a resolved greeting and farewell can surround a model-translated sentence. An English bridge never becomes context for the next English speaker.
+4. Android's offline model returns a single result. Where an alternative input is available, `TranslationChecks` can compare boundaries, wording or punctuation. A retry must reduce detected issues without adding a new one. The checks cover a limited set of digits, day words, negatives, questions and malformed output. They cannot establish semantic correctness.
+5. `Lexicon` segments the final Mandarin line for pinyin and tap definitions. English-only repairs never rewrite the original Mandarin study text. See [validation results](RESULTS.md) for how this compares with desktop.
 
 ## Releases
 
