@@ -44,7 +44,14 @@ internal class Lexicon(private val data: ByteArray) {
         return runs.findAll(chinese).flatMap { match ->
             val text = match.value
             if (text.first() in '㐀'..'鿿') {
-                segment(text, hints, fallback)
+                // Only a direct address changes a surname reading.
+                val start = match.range.first
+                val surname = if (text.first() in "曾任这" && (start == 0 || chinese[start - 1] in "，,。？！!? "))
+                    MandarinNames.addressedSurname(chinese.substring(start)) else null
+                if (surname == null) segment(text, hints, fallback) else {
+                    val (offset, word) = surname
+                    segment(text.take(offset), hints, fallback) + word + segment(text.drop(offset + 1), hints, fallback)
+                }
             } else {
                 val symbol = text.codePointAt(0)
                 val meaning = when {
