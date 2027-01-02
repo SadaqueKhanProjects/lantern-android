@@ -155,6 +155,30 @@ class CaptionTranslationTest {
         assertEquals("去。", TranslationChecks.choose("I'm not going.", "去。", true) { "" })
     }
 
+    @Test fun fourEnglishTurnsUseOneModelCallWithoutDroppingTheLastTurn() {
+        val source = "All rise. Objection! Sustained. Court is adjourned."
+        assertEquals("model($source)", pipeline.render(source, null, "en").chinese)
+        assertEquals(listOf("en-zh-Hans $source"), calls)
+    }
+
+    @Test fun aMissingTurnFallsBackWithoutTranslatingTheRemainingFragments() {
+        val whole = "All rise. Wait here. Call me."
+        val model = CaptionTranslation(Dialogue(emptyList()), { text, _, _ ->
+            when (text) {
+                "Wait here." -> ""
+                whole -> "全体起立。在这里等。给我打电话。"
+                else -> error("Unexpected model input: $text")
+            }
+        }) { error("Unexpected name") }
+        assertEquals("全体起立。在这里等。给我打电话。", model.render(whole, null, "en").chinese)
+    }
+
+    @Test fun successiveKoreanBridgesNeverTreatAnEnglishOfferAsPriorContext() {
+        pipeline.render("커피 드실래요?", "Want some coffee?", "ko")
+        val next = pipeline.render("저는 괜찮아요.", "I'm good.", "ko")
+        assertEquals("model(I'm good.)", next.chinese)
+    }
+
     @Test fun incompleteSplitFallsBackToTheWholePhrase() {
         val model = MandarinDialogue({ it }) { if (it == "不知道啊。") "" else "whole" }
         val line = "你有时间吗？不知道啊。"

@@ -66,6 +66,7 @@ internal class Dialogue(rows: List<String>) {
         for (gap in boundary.findAll(source)) {
             val sentence = source.substring(start, gap.range.first)
             if (abbreviated.containsMatchIn(sentence)) continue
+            if (size == MAX_DIALOGUE_TURNS - 1) return listOf(source)
             add(sentence)
             start = gap.range.last + 1
         }
@@ -202,5 +203,3 @@ internal class Dialogue(rows: List<String>) {
         val disbelief = setOf("i don't buy it", "i'm not buying it")
     }
 }
-
-internal data class BilingualPhrase(val english: String, val chinese: String)

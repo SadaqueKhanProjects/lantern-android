@@ -8,8 +8,8 @@ internal object KoreanDialogue {
     private val boundary = Regex("(?<=[가-힣][?!。.！？])\\s*(?=[가-힣])")
 
     fun turns(source: String): List<String> {
-        val parts = source.split(boundary, limit = 4)
-        return if (parts.size <= 3) parts else listOf(source)
+        val parts = source.split(boundary, limit = MAX_DIALOGUE_TURNS + 1)
+        return if (parts.size <= MAX_DIALOGUE_TURNS) parts else listOf(source)
     }
 
     private val negativeRequest = Regex("지\\s*마(?:세요|십시오)$")
@@ -87,7 +87,13 @@ internal object KoreanDialogue {
         return null
     }
 
-    private val correction = Regex("(?:내가|제가)아니라(?:우리|제|내)(누나|언니|형|오빠|엄마|아빠)(?:이|가)그랬어요?")
+    private val family = mapOf(
+        "누나" to ("older sister" to "姐姐"), "언니" to ("older sister" to "姐姐"),
+        "형" to ("older brother" to "哥哥"), "오빠" to ("older brother" to "哥哥"),
+        "엄마" to ("mum" to "妈妈"), "아빠" to ("dad" to "爸爸")
+    )
+    private val familyMember = family.keys.joinToString("|")
+    private val correction = Regex("(?:내가|제가)아니라(?:우리|제|내)($familyMember)(?:이|가)그랬어요?")
     private val listen = Regex("(?:내|제)(?:말|얘기|이야기)(?:을|를)?(?:좀)?들어(?:봐요?|보세요|줘요?|주세요)")
     private val playAlong = Regex("(?:내|제)?장단(?:을)?(?:좀)?맞춰(?:줘요?|주세요|봐요?)")
     private val dismissal = Regex("신경(?:을)?쓰지마(?:세요|십시오|요)?")
@@ -252,13 +258,8 @@ internal object KoreanDialogue {
         "서울" to ("Seoul" to "首尔"), "부산" to ("Busan" to "釜山"), "인천" to ("Incheon" to "仁川"),
         "대구" to ("Daegu" to "大邱"), "대전" to ("Daejeon" to "大田"), "제주" to ("Jeju" to "济州")
     )
-    private val family = mapOf(
-        "누나" to ("older sister" to "姐姐"), "언니" to ("older sister" to "姐姐"),
-        "형" to ("older brother" to "哥哥"), "오빠" to ("older brother" to "哥哥"),
-        "엄마" to ("mum" to "妈妈"), "아빠" to ("dad" to "爸爸")
-    )
     private val lives = Regex(
-        "(?:저는|나는|제가|내가|(?:우리|제|내)?(누나|언니|형|오빠|엄마|아빠)(?:은|는|이|가))" +
+        "(?:저는|나는|제가|내가|(?:우리|제|내)?($familyMember)(?:은|는|이|가))" +
             "(${cities.keys.joinToString("|")})에(?:서)?(혼자)?(?:살아요|삽니다)[.!。！]?"
     )
 

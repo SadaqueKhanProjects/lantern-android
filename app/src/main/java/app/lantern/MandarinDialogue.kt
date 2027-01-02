@@ -21,14 +21,14 @@ internal class MandarinDialogue(
 
     fun turns(source: String): List<String> {
         if (request.containsMatchIn(source)) return listOf(source)
-        val parts = source.split(boundary, limit = 4).map { it.trim(' ', '，', ',') }
+        val parts = source.split(boundary, limit = MAX_DIALOGUE_TURNS + 1).map { it.trim(' ', '，', ',') }
             .filter { clean(it).isNotEmpty() }
         if (parts.size == 2 && asks(parts.first()) && !negative.matches(clean(parts.first()))) {
             confirmation.matchEntire(parts.last())?.let {
                 return listOf(parts.first(), it.groupValues[1], it.groupValues[2])
             }
         }
-        return if (parts.size in 2..3) parts else listOf(source)
+        return if (parts.size in 2..MAX_DIALOGUE_TURNS) parts else listOf(source)
     }
 
     fun gloss(source: String, parts: List<String>, previous: String): String {
