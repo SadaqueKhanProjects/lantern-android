@@ -3,8 +3,6 @@ package app.lantern
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -79,9 +77,7 @@ class BenchmarkTest {
             Study(inst.targetContext).use { study ->
                 for (row in selected) {
                     val (id, lang, reference) = row.split('\t', limit = 3)
-                    val raw = files.open("bench/$id.pcm").use { it.readBytes() }
-                    val input = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
-                    val samples = FloatArray(raw.size / 2) { input.short / 32768f }
+                    val samples = files.pcm16("bench/$id.pcm").readSamples()
                     val heard = mutableListOf<String>()
                     val captions = mutableListOf<Caption>()
                     val sink: (Utterance) -> Unit = { utterance ->

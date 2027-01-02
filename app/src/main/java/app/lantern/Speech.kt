@@ -80,13 +80,17 @@ class Speech(private val assets: AssetManager) : Closeable {
     fun finish(emit: (Utterance) -> Unit) {
         check(!closed)
         frames.finish { audio, adjacent, pace -> recognize(audio, adjacent, pace, emit) }
-        reset()
+        resetRecognition()
     }
 
     /** A gap in audio must not join words or language hints across the break. */
     fun reset() {
         check(!closed)
         frames.reset()
+        resetRecognition()
+    }
+
+    private fun resetRecognition() {
         detector.reset()
         previous = null
     }

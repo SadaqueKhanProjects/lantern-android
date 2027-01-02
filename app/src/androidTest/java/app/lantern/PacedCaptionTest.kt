@@ -10,8 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -30,10 +28,10 @@ class PacedCaptionTest {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("paced") == "true")
         val loops = (args.getString("loops")?.toInt() ?: 1).also { require(it in 1..5) }
-        val bytes = runner.context.assets.open("paced.pcm").use { it.readBytes() }
-        val block = 1280 // 80 ms of mono 16 kHz audio
-        require(bytes.isNotEmpty() && bytes.size % (2 * block) == 0)
-        val count = bytes.size / (2 * block)
+        val input = runner.context.assets.pcm16("paced.pcm")
+        val block = AudioBacklog.BLOCK_SAMPLES
+        require(input.remaining() % block == 0)
+        val count = input.remaining() / block
         val queue = AudioBacklog()
         var state by mutableStateOf(UiState(active = true))
         var start = 0L
@@ -62,11 +60,10 @@ class PacedCaptionTest {
             runner.waitForIdleSync()
             start = now()
             val producer = thread(name = "Synthetic fixture") {
-                val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
                 repeat(count * loops) { i ->
                     if (!input.hasRemaining()) input.rewind()
-                    val samples = FloatArray(block) { input.short / 32768f }
-                    val wait = start + (i + 1L) * 80 - now()
+                    val samples = input.readSamples(block)
+                    val wait = start + (i + 1L) * AudioBacklog.BLOCK_MS - now()
                     if (wait > 0) SystemClock.sleep(wait)
                     if (Thread.interrupted()) return@thread
                     if (queue.offer(samples)) report("overflow", i)
@@ -96,7 +93,7 @@ class PacedCaptionTest {
                                 runner.runOnMainSync {
                                     if (queue.isCurrent(frame.index)) {
                                         state = state.append(line)
-                                        report("line", state.sequence, expected * 80, accepted, recognized, ready, utterance.language)
+                                        report("line", state.sequence, expected * AudioBacklog.BLOCK_MS, accepted, recognized, ready, utterance.language)
                                     }
                                 }
                             }

@@ -12,6 +12,7 @@ import android.os.Process
 import android.os.SystemClock
 import java.io.Closeable
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 import kotlin.concurrent.thread
 
@@ -86,7 +87,7 @@ internal class AudioReader(
     }
 
     private fun read(input: AudioRecord) {
-        val chunk = ShortArray(SpeechFrames.RATE * 80 / 1000)
+        val chunk = ShortArray(AudioBacklog.BLOCK_SAMPLES)
         var filled = 0
         input.startRecording()
         check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING)
@@ -116,9 +117,12 @@ internal class AudioReader(
                 }
                 // During silence poll once per block. Nonblocking reads also let
                 // Stop release a stalled recorder without waiting for more input.
-                if (n == 0) LockSupport.parkNanos(if (activity.quiet) 80_000_000L else 20_000_000L)
+                if (n == 0) {
+                    val waitMs = if (activity.quiet) AudioBacklog.BLOCK_MS else 20
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(waitMs.toLong()))
+                }
                 if (!forward) continue
-                if (queue.offer(FloatArray(chunk.size) { chunk[it] / 32768f })) {
+                if (queue.offer(FloatArray(chunk.size) { chunk[it].pcmFloat() })) {
                     onStatus("Catching up with playback…")
                 }
             }

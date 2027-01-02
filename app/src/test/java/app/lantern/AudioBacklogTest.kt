@@ -9,6 +9,12 @@ class AudioBacklogTest {
     private val queue = AudioBacklog()
     private fun send(n: Int) = queue.offer(floatArrayOf(n.toFloat()))
 
+    @Test fun signedPcmPreservesPolarityAndFullScale() {
+        assertEquals(-1f, Short.MIN_VALUE.pcmFloat(), 0f)
+        assertEquals(0f, 0.toShort().pcmFloat(), 0f)
+        assertEquals(32767f / 32768f, Short.MAX_VALUE.pcmFloat(), 0f)
+    }
+
     @Test fun normalPlaybackDeliversEveryBlockInOrder() {
         repeat(60) { assertFalse(send(it)) }
         repeat(60) {

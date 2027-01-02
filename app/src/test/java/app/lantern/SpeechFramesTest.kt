@@ -33,6 +33,19 @@ class SpeechFramesTest {
         assertTrue(calls.isEmpty())
     }
 
+    @Test fun gainIsBoundedAndNeverAppliedTwiceToDecoderAudio() {
+        for ((sample, expected) in listOf(0.001f to 0.001f, 0.01f to 0.12f, 0.1f to 0.35f, 0.8f to 0.8f)) {
+            val detector = SpeechFrames { input ->
+                assertEquals(expected, input.first(), 0.00001f)
+                1f
+            }
+            detector.accept(audio(5, sample), emit)
+            detector.finish(emit)
+            assertEquals(expected, calls.last().first.first(), 0.00001f)
+        }
+        assertEquals(4, calls.size)
+    }
+
     @Test fun interruptedAudioCannotLeakIntoNextPhrase() {
         frames.accept(FloatArray(size * 10 + 50) { 0.9f }, emit)
         frames.reset()

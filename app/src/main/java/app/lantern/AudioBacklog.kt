@@ -5,9 +5,16 @@ import java.util.concurrent.TimeUnit
 
 /** One capture thread offers 80 ms blocks. One decoder consumes them in order. */
 internal class AudioBacklog {
+    companion object {
+        const val BLOCK_MS = 80
+        const val BLOCK_SAMPLES = SpeechFrames.RATE * BLOCK_MS / 1000
+        private const val CAPACITY = 4_800 / BLOCK_MS
+        private const val RECOVERY_BLOCKS = 800 / BLOCK_MS
+    }
+
     class Frame(val index: Long, val samples: FloatArray)
 
-    private val frames = ArrayBlockingQueue<Frame>(60) // Up to 4.8 s, including cold start.
+    private val frames = ArrayBlockingQueue<Frame>(CAPACITY)
     private var next = 0L
     @Volatile private var firstValid = 0L
 
@@ -17,7 +24,7 @@ internal class AudioBacklog {
         if (frames.offer(frame)) return false
         // Invalidate the running decode before freeing space. Keep the last 800 ms,
         // including the new block, so recovery has some speech leading into it.
-        val cutoff = frame.index - 9
+        val cutoff = next - RECOVERY_BLOCKS
         firstValid = cutoff
         frames.removeIf { it.index < cutoff }
         check(frames.offer(frame))
@@ -37,3 +44,5 @@ internal class AudioBacklog {
 
     fun clear() = frames.clear()
 }
+
+internal fun Short.pcmFloat() = this / 32768f

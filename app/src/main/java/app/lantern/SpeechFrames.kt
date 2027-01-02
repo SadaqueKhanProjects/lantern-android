@@ -72,10 +72,7 @@ internal class SpeechFrames(
             peak = maxOf(peak, abs(sample))
         }
         power[count] = energy
-        if (peak in 0.002f..0.35f) {
-            val scale = minOf(12f, 0.35f / peak)
-            for (i in pending.indices) pending[i] *= scale
-        }
+        applyGain(pending, peak)
         val speech = probability(pending) >= 0.45f
         voiced[count++] = speech
         quiet = if (speech) 0 else quiet + 1
@@ -123,16 +120,18 @@ internal class SpeechFrames(
     private fun cut(n: Int, emit: (FloatArray, Boolean, SpeechPace) -> Unit) {
         if (hasSpeech(n)) {
             val phrase = audio.copyOf(n * FRAME)
-            val maximum = phrase.maxOf { abs(it) }
-            if (maximum in 0.002f..0.35f) {
-                val scale = minOf(12f, 0.35f / maximum)
-                for (i in phrase.indices) phrase[i] *= scale
-            }
+            applyGain(phrase, phrase.maxOf { abs(it) })
             val pace = if (n >= count - quiet) pausePace else null
             emit(phrase, idle < FIRST_CUT, pace ?: SpeechPace.detect(phrase, phrase.size))
             idle = 0
         }
         discard(n)
+    }
+
+    private fun applyGain(samples: FloatArray, maximum: Float) {
+        if (maximum !in 0.002f..0.35f) return
+        val scale = minOf(12f, 0.35f / maximum)
+        for (i in samples.indices) samples[i] *= scale
     }
 
     private fun discard(n: Int) {
