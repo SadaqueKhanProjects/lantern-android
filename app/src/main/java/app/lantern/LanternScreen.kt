@@ -64,11 +64,11 @@ fun LanternScreen(
                 }
             }
         }
-        if (state.active && state.checkIn) {
+        if (state.active && state.checkIn != null) {
             AlertDialog(
                 onDismissRequest = {},
-                title = { Text("Still watching?") },
-                text = { Text("Keep listening for another hour? Lantern will stop automatically if you don’t respond.") },
+                title = { Text(state.checkIn.title) },
+                text = { Text("Lantern will stop listening in one minute unless you continue.") },
                 confirmButton = { TextButton(onContinue) { Text("Keep listening") } },
                 dismissButton = { TextButton(onStop) { Text("Stop listening") } }
             )
@@ -122,16 +122,20 @@ private fun ColumnScope.Listening(
         val notice = state.error ?: state.status.takeIf {
             it.isNotBlank() && it != "Listening" && it != "Listening for dialogue…"
         }
-        CaptionPanel(
-            line, wide, short, notice = notice, onStudy = { held = line },
-            navigation = if (lines.size < 2) null else {
-                {
-                    LineNavigation(index, lines.size) { target ->
-                        held = lines.getOrNull(target).takeUnless { target == lines.lastIndex }
+        // Keep selection while the held line moves through the ring. A new occurrence
+        // of identical words must start with its own selection and scroll position.
+        key(state.sequence - lines.lastIndex + index) {
+            CaptionPanel(
+                line, wide, short, notice = notice, onStudy = { held = line },
+                navigation = if (lines.size < 2) null else {
+                    {
+                        LineNavigation(index, lines.size) { target ->
+                            held = lines.getOrNull(target).takeUnless { target == lines.lastIndex }
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
     }
 }
 
@@ -206,7 +210,7 @@ private fun Setup(
     height: androidx.compose.ui.unit.Dp,
     onStart: (Boolean) -> Unit
 ) {
-    // Only the source switch may survive recreation. Captions never enter saved state.
+    // Keep the source selection across rotation while waiting for consent.
     var mic by rememberSaveable { mutableStateOf(state.mic) }
     val compact = height < 320.dp
     if (wide && height < 300.dp) {
@@ -276,7 +280,7 @@ private fun SourceChoice(mic: Boolean, select: (Boolean) -> Unit) {
 @Composable
 private fun Start(mic: Boolean, onStart: (Boolean) -> Unit) {
     Button(onClick = { onStart(mic) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = RoundedCornerShape(16.dp)) {
+        shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(12.dp)) {
         Text("Start listening", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }

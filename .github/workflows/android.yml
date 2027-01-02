@@ -38,3 +38,5 @@ jobs:
           wait "$speech"
       - name: Test, lint and compile device checks
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest --stacktrace
+      - name: Verify packaged offline models and permissions
+        run: python3 scripts/release.py --check-debug

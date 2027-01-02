@@ -9,10 +9,26 @@ The first preview targets ARM64 phones running Android 11 or newer. Use a recent
 ## Watch a video
 
 1. Download the APK from Releases and open it on the phone. If Android asks, allow this installation from the browser or file manager you used. Verify the package against the adjacent SHA-256 file before installing. Update with an APK signed by the same key.
-2. Choose **Device audio** and tap **Start listening**. Android labels the audio permission as microphone access even for playback capture. Accept audio sharing for the current session and notifications for the Stop control. Screen sharing is Android’s consent mechanism. Lantern never requests video frames, creates a display or saves a recording.
+2. Choose **Device audio** and tap **Start listening**. Change playback speed in the video app whenever you like. Lantern estimates the pace of each spoken phrase locally, so you can keep the same session running. It never reads or changes the player’s speed setting.
+   Android labels the audio permission as microphone access even for playback capture. Accept audio sharing for the current session and notifications for the Stop control. Screen sharing is Android’s consent mechanism. Lantern never requests video frames, creates a display or saves a recording.
 3. Play content in the other app. For split screen, put your player above Lantern using Android Recents, or use them side by side when unfolded. On wider windows a dictionary appears on the left. Tap a word to hold the line and see its meaning. Use the arrows to revisit a caption or **Back to live** to catch up.
 4. For full-screen viewing, tap **Float captions** and allow Lantern to appear on top. Drag the language label, tap it to move between top and bottom, or tap **•••** for size, opacity, lock and recent words. **−** collapses the panel. The square stops listening. Tap the notification to reopen Lantern.
-5. Stop in the app, panel or notification. Locking the phone, removing the task or ending Android sharing also stops capture. After one hour, keep listening explicitly or Lantern stops after another minute.
+5. Stop in the app, panel or notification. Locking the phone, removing the task or ending Android sharing also stops capture.
+
+### Long movies and pauses
+
+- During playback, Lantern asks **Still watching?** every hour. Tap **Keep listening** within one minute to start a fresh hour. This keeps the models warm and the last three captions available. Autoplay cannot answer for you.
+- After ten seconds without an audio signal, Lantern stops sending silent audio to the decoder and discards pending audio. After a minute of silence it releases the speech and translation models. Audio capture stays open so playback can resume without a new sharing prompt. The first caption can take longer while the models reload.
+- After five minutes without sound, Lantern asks whether to continue. A paused player, blocked capture or a stalled recorder can all cause this. Music and other audible sounds can keep the silence check from triggering. The hourly check still applies.
+- A check-in appears in the app, floating panel and notifications where enabled. If you do nothing for one minute, Lantern ends the session, releases capture and clears the captions. Starting again requires fresh sharing approval for device audio.
+
+### Watching on a plane or with a weak signal
+
+Lantern can caption its first video offline. The APK includes speech recognition, translation, pinyin and the dictionary. Leave about 200 MB free after installation for the translators to unpack as you use each language.
+
+1. Download the movie in your player before leaving. Try the actual download in airplane mode with Wi-Fi off and the headphones you plan to use. Some players need to renew download access or restrict audio sharing.
+2. Start **Device audio** and approve Android’s sharing prompt. Play a scene with dialogue and check that captions appear. If the player blocks sharing, use its own subtitles or try a permitted local video in a compatible player.
+3. Respond to **Keep listening** within a minute during long movies or playback stalls. A stream that stalls for five minutes can trigger the silence check.
 
 ### When captions are missing
 
@@ -31,6 +47,7 @@ python3 scripts/test_release.py
 python3 scripts/speech.py
 python3 scripts/study.py
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+python3 scripts/release.py --check-debug
 ```
 
 Use an unlocked ARM64 test device, set SERIAL to its adb identifier, then run the tests. The opt-in replay in [RESULTS.md](RESULTS.md) requires local inputs.
@@ -47,18 +64,32 @@ All runtime code lives in `app/src/main/java/app/lantern`.
 
 | Start here | Responsibility |
 | --- | --- |
-| MainActivity, CaptionService, CheckIn | Consent, one foreground session, Stop, projection revocation, notifications, hourly timeout |
-| AudioReader, SpeechFrames | 16 kHz PCM capture, 4.8-second bounded queue, silence detection and phrase cuts |
+| MainActivity, CaptionService, CheckIn | Consent, one foreground session, Stop, projection revocation, notifications, hourly and silence deadlines |
+| AudioReader, AudioActivity, AudioBacklog | 16 kHz capture, silence detection and a 4.8-second queue. On overflow retain the newest 800 ms and discard stale results |
+| CaptionDecoder, SpeechFrames | Single-worker model ownership, idle unload, phrase boundaries and resets of recognition and dialogue context after gaps |
+| SpeechPace, SpeechTempo | Estimate cadence per phrase, adjust pauses and short-reply hints, and prepare Whisper input with a quiet lead for short phrases or expansion for fast speech |
 | Speech | Whisper Small detects language per phrase and transcribes Korean. X-ASR decodes English and Mandarin with a fallback to the first pass |
-| Study, Dialogue | Mandarin retains source words and gains English. English uses whole-phrase rules or translation. Korean uses English as a bridge |
+| Study, CaptionTranslation | Own offline translators, use speech continuity to choose context and assemble both languages before the dictionary runs |
+| MandarinDialogue, MandarinNames | Preserve simplified source characters. Resolve clear question/reply pairs, missing subjects and titles for the English gloss |
+| Dialogue, CourtDialogue, EnglishModelInput | Resolve short replies, courtroom speech and English idioms. Preserve the spoken English even when the model needs different wording |
+| KoreanDialogue | Resolve known Korean turns in both languages and take remaining turns through English |
+| TranslationChecks | Check for lost details before choosing an alternative translation |
 | Lexicon | Weighted segmentation, word sense hints, tone marks and fallback readings |
 | Captions, LanternScreen, CaptionPanel, FloatingPanel | Immutable in-memory state and the two adaptive views |
 
 The Python preparation scripts check hashes and generate local assets. No external service runs alongside the app. The independent [desktop app](https://github.com/SadaqueKhanProjects/lantern-captions) supplies a pinned snapshot of conversation examples during preparation.
 
+### Following a reply through the translator
+
+1. `Speech` emits an `Utterance` with the recognised text, language and whether the previous speech was adjacent in the same language. A pause, missed recognition, queue gap, language change or session restart breaks continuity.
+2. `Study` normalises traditional characters and passes the text to `CaptionTranslation`. The translator uses at most one earlier turn in memory. For English it keeps a cue such as an offer. For Mandarin and Korean it keeps a short source fragment. For example, “I'm good” can decline coffee or answer a greeting.
+3. Each language can resolve up to three turns within a phrase. On Korean input, a resolved greeting and farewell can surround a model-translated sentence. An English bridge never becomes context for the next English speaker.
+4. Android's offline model returns a single result. Where an alternative input is available, `TranslationChecks` can compare boundaries, wording or punctuation. A retry must reduce detected issues without adding a new one. The checks cover a limited set of digits, day words, negatives, questions and malformed output. They cannot establish semantic correctness.
+5. `Lexicon` segments the final Mandarin line for pinyin and tap definitions. English-only repairs never rewrite the original Mandarin study text. See [validation results](RESULTS.md) for how this compares with desktop.
+
 ## Releases
 
-CI runs offline-policy and release checks, JVM tests, lint and debug assembly on pull requests. GitHub’s standard Linux runner compiles the instrumentation suite. A physical phone or ARM64 emulator runs the device checks separately. No hosted test farm, paid runner, build cache or persistent build artifact is required.
+CI runs offline-policy and release checks, JVM tests, lint and debug assembly on pull requests. Both CI and release verification inspect the built APK for unexpected permissions, missing offline assets and mismatched model checksums. GitHub’s standard Linux runner compiles the instrumentation suite. A physical phone or ARM64 emulator runs the device checks separately. No hosted test farm, paid runner, build cache or persistent build artifact is required.
 
 1. Increment the semantic version and Android version code in version.properties. Update RELEASE.md. Merge only a green PR after review and local device testing.
 2. On a clean updated main branch, prepare the models as above, then run `./gradlew assembleRelease` and `python3 scripts/release.py --check`. Only the release owner has the local PKCS12 key under .signing/ with alias lantern and a separately protected password file. Keep an encrypted backup outside the project. signing.sha256 contains only the public certificate fingerprint.

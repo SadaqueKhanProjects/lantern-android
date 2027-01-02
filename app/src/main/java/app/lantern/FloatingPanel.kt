@@ -1,6 +1,7 @@
 package app.lantern
 
 import android.content.Context
+import androidx.core.view.doOnLayout
 import androidx.core.view.isEmpty
 import androidx.core.content.edit
 import android.content.res.Configuration
@@ -19,6 +20,20 @@ import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+internal enum class PanelChange { KEEP, BODY, FULL }
+
+/** A repeated sentence is a new occurrence even when all its words compare equal. */
+internal fun UiState.panelChange(next: UiState, held: Caption?, collapsed: Boolean, options: Boolean): PanelChange {
+    if (!floating || checkIn != next.checkIn || mic != next.mic) return PanelChange.FULL
+    if (checkIn != null || collapsed) return PanelChange.KEEP
+    // The options row depends on the number and position of earlier captions.
+    if (options && lines !== next.lines) return PanelChange.FULL
+    val before = held ?: lines.lastOrNull()
+    val after = held?.takeIf { line -> next.lines.any { it === line } } ?: next.lines.lastOrNull()
+    if (before !== after || error != next.error || status != next.status) return PanelChange.BODY
+    return PanelChange.KEEP
+}
 
 /**
  * A service-owned window. The service supplies immutable session snapshots and owns
@@ -45,6 +60,9 @@ class FloatingPanel(
     private var state = UiState()
     private var held: Caption? = null
     private var selectedWord: Word? = null
+    private var gripLabel: TextView? = null
+    private var scroll: ScrollView? = null
+    private var backToLive: View? = null
     private var attached = false
     private var unlockAttached = false
     private var collapsed = false
@@ -95,9 +113,25 @@ class FloatingPanel(
 
     fun show(state: UiState) {
         if (!state.active || !state.floating) return close()
-        if (attached && this.state == state) return
+        val change = this.state.panelChange(state, held, collapsed, options)
         this.state = state
-        if (state.checkIn) {
+        // Hidden panels still have to release a selection as it leaves the three-line ring.
+        if (held != null && state.lines.none { it === held }) {
+            held = null
+            selectedWord = null
+        }
+        if (change == PanelChange.KEEP) {
+            updateBackToLive()
+            return
+        }
+        if (change == PanelChange.BODY) {
+            // Keep the drag handle and Stop button attached during a live update.
+            val line = held ?: state.lines.lastOrNull()
+            gripLabel?.text = language(line)
+            replaceBody(line)
+            return
+        }
+        if (state.checkIn != null) {
             collapsed = false
             options = false
             locked = false
@@ -120,7 +154,7 @@ class FloatingPanel(
             attached = false
             runCatching { windows.removeViewImmediate(panel) }
         }
-        panel.removeAllViews()
+        clearViews()
         held = null
         selectedWord = null
         state = UiState()
@@ -130,26 +164,38 @@ class FloatingPanel(
         faded = false
     }
 
+    private fun clearViews() {
+        panel.removeAllViews()
+        gripLabel = null
+        scroll = null
+        backToLive = null
+    }
+
     private fun refresh() {
         if (!state.active) return
-        if (state.lines.none { it === held }) {
-            held = null
-            selectedWord = null
-        }
         val line = held ?: state.lines.lastOrNull()
-        panel.removeAllViews()
+        clearViews()
         panel.background = rounded(if (faded) 0xC41A1918.toInt() else 0xF71E1C1B.toInt())
         if (!locked) panel.addView(toolbar(line), -1, dp(42))
         if (options) panel.addView(settings(), -1, dp(40))
-        if (!collapsed) {
+        if (!collapsed) replaceBody(line)
+        place()
+    }
+
+    private fun replaceBody(line: Caption?) {
+        scroll?.let { panel.removeView(it) }
+        backToLive = null
+        val viewport = ScrollView(ui).apply {
+            isFillViewport = true
             val body = LinearLayout(ui).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(4), dp(10), dp(6))
             }
             when {
-                state.checkIn -> {
-                    body.addView(label("Still watching?", 17, white, true))
+                state.checkIn != null -> {
+                    body.addView(label(checkNotNull(state.checkIn).title, 16, white, true))
+                    body.addView(label("Stops in one minute", 13, soft))
                     body.addView(action("Keep listening") { onContinue() }.apply {
                         background = rounded(selected)
                     }, -1, dp(44))
@@ -163,23 +209,22 @@ class FloatingPanel(
                     caption(body, line)
                 }
             }
-            panel.addView(ScrollView(ui).apply {
-                isFillViewport = true
-                addView(body, -1, -2)
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(body, -1, -2)
         }
-        place()
+        scroll = viewport
+        panel.addView(viewport, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun language(line: Caption?) = when {
+        state.mic -> "Mic"
+        line?.language == "zh" -> "Mandarin"
+        line?.language == "ko" -> "Korean"
+        line?.language == "en" -> "English"
+        else -> "Lantern"
     }
 
     private fun toolbar(line: Caption?): View {
-        val language = when {
-            state.mic -> "Mic"
-            line?.language == "zh" -> "Mandarin"
-            line?.language == "ko" -> "Korean"
-            line?.language == "en" -> "English"
-            else -> "Lantern"
-        }
-        val grip = action(if (collapsed) "Lantern" else language, "Move captions to top or bottom") {
+        val grip = action(if (collapsed) "Lantern" else language(line), "Move captions to top or bottom") {
             y = if (y < .5f) 1f else 0f
             save()
             place()
@@ -195,9 +240,10 @@ class FloatingPanel(
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
+        gripLabel = grip
         return LinearLayout(ui).apply {
             addView(grip, LinearLayout.LayoutParams(0, -1, 1f))
-            if (!state.checkIn) {
+            if (state.checkIn == null) {
                 if (!collapsed) {
                     addView(action("•••", "Panel options") {
                         options = !options
@@ -231,6 +277,7 @@ class FloatingPanel(
             val i = state.lines.indexOfFirst { it === held }
             item(if (i == 0) "Live" else "Back") {
                 held = state.lines.getOrNull(if (i < 0) state.lines.lastIndex - 1 else i - 1)
+                selectedWord = null
             }
         }
     }
@@ -255,12 +302,20 @@ class FloatingPanel(
                 chip.background = rounded(selected)
                 detail.text = ui.getString(R.string.definition, word.han, word.meaning)
                 detail.visibility = View.VISIBLE
+                // After a resize, wait for the scroll container to lay out the definition.
+                detail.doOnLayout { view ->
+                    view.post {
+                        if (view.isAttachedToWindow) {
+                            view.requestRectangleOnScreen(android.graphics.Rect(0, 0, view.width, view.height))
+                        }
+                    }
+                }
             }
             if (selectedWord === word) highlight()
             if (word.meaning.isNotBlank()) chip.setOnClickListener {
+                if (!chip.isAttachedToWindow) return@setOnClickListener
                 held = line
                 highlight()
-                detail.post { detail.requestRectangleOnScreen(android.graphics.Rect(0, 0, detail.width, detail.height)) }
             }
             wrap.addView(chip, -2, -2)
         }
@@ -268,12 +323,18 @@ class FloatingPanel(
         else body.addView(wrap, -1, -2)
         if (line.english.isNotBlank()) body.addView(label(line.english, 16, white))
         body.addView(detail)
-        if (held != null && held !== state.lines.lastOrNull()) {
-            body.addView(action("Back to live") {
-                held = null
-                refresh()
-            }, -1, dp(40))
+        val resume = action("Back to live") {
+            held = null
+            selectedWord = null
+            refresh()
         }
+        backToLive = resume
+        updateBackToLive()
+        body.addView(resume, -1, dp(40))
+    }
+
+    private fun updateBackToLive() {
+        backToLive?.visibility = if (held != null && held !== state.lines.lastOrNull()) View.VISIBLE else View.GONE
     }
 
     private fun dp(value: Int) = (value * ui.resources.displayMetrics.density).roundToInt()
@@ -317,12 +378,12 @@ class FloatingPanel(
         }
         val width = minOf(w, when {
             collapsed -> dp(198)
-            state.checkIn -> dp(340)
+            state.checkIn != null -> dp(340)
             else -> max(dp(270), (w * listOf(.6f, .8f, 1f)[preset]).roundToInt())
         })
         val height = minOf(h, when {
             collapsed -> dp(42)
-            state.checkIn -> dp(145)
+            state.checkIn != null -> dp(158)
             else -> dp(listOf(128, 166, 244)[preset] + (if (options) 40 else 0) - (if (locked) 42 else 0))
         })
         xRange = w - width

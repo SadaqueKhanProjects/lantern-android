@@ -9,12 +9,14 @@ data class UiState(
     val status: String = "",
     val lines: List<Caption> = emptyList(),
     val mic: Boolean = false,
-    val checkIn: Boolean = false,
+    val checkIn: CheckInPrompt? = null,
     val floating: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    // A fourth identical sentence still evicts the first one, even in a StateFlow.
+    val sequence: Long = 0
 ) {
     fun append(line: Caption): UiState {
         if (!active || line.chinese.isBlank()) return this
-        return copy(lines = (lines + line).takeLast(3), status = "Listening")
+        return copy(lines = (lines + line).takeLast(3), status = "Listening", sequence = sequence + 1)
     }
 }
