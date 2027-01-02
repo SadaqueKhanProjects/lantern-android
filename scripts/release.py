@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 import speech
 import study
+from check import version
 
 REPO = "SadaqueKhanProjects/lantern-android"
 PACKAGE = "io.github.lanterncaptions.android"
@@ -50,14 +51,6 @@ def require(condition, message):
 
 def output(*command):
     return subprocess.check_output(command, text=True).strip()
-
-
-def version():
-    values = dict(line.split("=", 1) for line in Path("version.properties").read_text().splitlines())
-    name, code = values["versionName"], values["versionCode"]
-    require(re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", name), "Invalid versionName")
-    require(re.fullmatch(r"[1-9][0-9]*", code) and int(code) <= 2100000000, "Invalid versionCode")
-    return name, code
 
 
 def check_offline_apk(path, *, debug):

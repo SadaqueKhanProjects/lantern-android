@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Prepare verified speech assets from the repository root. No runtime downloads."""
-from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from shutil import copyfileobj
-import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 import wave
+
+from assets import fetch, matches
 
 OUT = Path("generated")
 SPEECH = OUT / "assets/speech"
@@ -72,31 +72,6 @@ https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
 """
 
 
-def matches(path, expected):
-    if not path.is_file():
-        return False
-    digest = sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest() == expected
-
-
-def fetch(url, path, digest):
-    if matches(path, digest):
-        return
-    print("Fetching", path.name, flush=True)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=OUT) as scratch:
-        part = Path(scratch) / "part"
-        subprocess.run(["curl", "--proto", "=https", "-fsSL", "--retry", "3",
-                        "--connect-timeout", "30", "--max-time", "420",
-                        "--output", str(part), url], check=True)
-        if not matches(part, digest):
-            raise SystemExit(f"Unexpected checksum for {url}")
-        part.replace(path)
-
-
 def unpack(pack, digest, files):
     selected = {f"{pack}/{name}": (FIXTURE if name.endswith(".wav") else SPEECH / name, sha)
                 for name, sha in files.items()}
@@ -104,7 +79,7 @@ def unpack(pack, digest, files):
         return
     with TemporaryDirectory(dir=OUT) as scratch:
         archive = Path(scratch) / (pack + ".tar.bz2")
-        fetch(GITHUB + "asr-models/" + archive.name, archive, digest)
+        fetch(archive, GITHUB + "asr-models/" + archive.name, digest)
         # Only regular allowlisted members. The sample is for the test APK alone.
         with tarfile.open(archive, "r|bz2") as tar:
             for member in tar:
@@ -131,7 +106,7 @@ def unpack(pack, digest, files):
 if __name__ == "__main__":
     NOTICES.mkdir(parents=True, exist_ok=True)
     for dest, (url, digest) in DOWNLOADS.items():
-        fetch(url, dest, digest)
+        fetch(dest, url, digest)
     for pack in PACKS:
         unpack(*pack)
     (NOTICES / "NOTICE.txt").write_text(CREDITS, encoding="utf-8")

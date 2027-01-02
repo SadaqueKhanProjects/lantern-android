@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Build the offline translation and dictionary assets. Run from the repository root."""
 import ast
-import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import re
-import shutil
 import struct
-import subprocess
-import tempfile
 import unicodedata
+
+from assets import fetch
 
 ROOT = Path("generated")
 ASSETS = ROOT / "assets/study"
@@ -76,27 +74,8 @@ Word frequencies from Jieba by Sun Junyi. See Jieba-LICENSE.txt.
 
 
 def obtain(target, url, expected):
-    """Use a trusted digest for each input, even when a local cache is supplied."""
-    def verified(path):
-        if not path.is_file():
-            return False
-        with path.open("rb") as source:
-            return hashlib.file_digest(source, "sha256").hexdigest() == expected
-
-    target.parent.mkdir(exist_ok=True, parents=True)
-    if not verified(target):
-        with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
-            copy = Path(tmp) / target.name
-            cache = os.environ.get("LANTERN_STUDY_CACHE")
-            if cache and verified(Path(cache) / target.name):
-                shutil.copyfile(Path(cache) / target.name, copy)
-            else:
-                subprocess.run(["curl", "--proto", "=https", "-fsSL", "--retry", "3",
-                                "--max-time", "300", "-o", str(copy), url], check=True)
-            if not verified(copy):
-                raise SystemExit(f"Unexpected content for {target.name}")
-            copy.replace(target)
-    return target
+    cache = os.environ.get("LANTERN_STUDY_CACHE")
+    return fetch(target, url, expected, cache=Path(cache) if cache else None, timeout=300)
 
 
 def mark(syllable):

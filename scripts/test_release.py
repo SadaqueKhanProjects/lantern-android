@@ -8,6 +8,7 @@ import unittest
 from zipfile import ZipFile
 from unittest.mock import patch
 
+import assets
 import release
 
 
@@ -26,6 +27,46 @@ def write_apk(path, overrides=None):
 
 
 FIXTURE_HASHES = dict.fromkeys(release.MODEL_HASHES, sha256(b"fixture").hexdigest())
+
+
+class BuildInputTest(unittest.TestCase):
+    def test_version_uses_the_same_canonical_decimal_format_for_build_and_release(self):
+        with TemporaryDirectory() as tmp, chdir(tmp):
+            path = Path("version.properties")
+            path.write_text("versionName=1.20.0\nversionCode=2100000000\n")
+            self.assertEqual(release.version(), ("1.20.0", "2100000000"))
+            for name, code in [("01.2.3", "1"), ("1.2", "1"), ("1.2.3", "01"),
+                               ("1.2.3", "+1"), ("1.2.3", "0"), ("1.2.3", "2100000001")]:
+                with self.subTest(name=name, code=code), self.assertRaises(SystemExit):
+                    path.write_text(f"versionName={name}\nversionCode={code}\n")
+                    release.version()
+
+    def test_reuse_only_verified_inputs_and_preserve_destination_on_failure(self):
+        digest = sha256(b"valid").hexdigest()
+        with TemporaryDirectory() as tmp, patch.object(assets.subprocess, "run") as curl:
+            cache = Path(tmp)
+            target = cache / "output" / "model"
+            cached = cache / target.name
+            cached.write_bytes(b"valid")
+            url = "https://example.invalid/model"
+            assets.fetch(target, url, digest, cache=cache)
+            cached.unlink()
+            assets.fetch(target, url, digest)
+            curl.assert_not_called()
+            self.assertEqual(target.read_bytes(), b"valid")
+
+            cached.write_bytes(b"wrong")
+            target.write_bytes(b"previous")
+
+            def corrupt_download(command, check):
+                Path(command[command.index("--output") + 1]).write_bytes(b"truncated")
+
+            curl.side_effect = corrupt_download
+            with self.assertRaisesRegex(SystemExit, "Unexpected checksum"):
+                assets.fetch(target, url, digest, cache=cache)
+            curl.assert_called_once()
+            self.assertEqual(target.read_bytes(), b"previous")
+            self.assertEqual(list(target.parent.iterdir()), [target])
 
 
 class ReleaseTest(unittest.TestCase):
